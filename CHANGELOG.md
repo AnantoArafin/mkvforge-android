@@ -20,6 +20,7 @@
 - Gradle never signs a release build. `:app:assembleRelease` always writes an unsigned APK and reads no keystore and no environment variable, so local and CI builds never need a secret.
 - The app now asks for notification permission on the first launch, with a short explanation and an **Allow** or **Not now** choice. The question is not asked again.
 - Added `RELEASE_CHECKLIST.md` and `RELEASES_CLEANUP.md`.
+- License audit fixes: the notice no longer says the whole APK is GPL-3.0-or-later. It now describes the APK as separately licensed parts. MKVToolNix is listed as GPL-2.0 (the project README says GPL v2; Debian lists GPL-2+). Added copyright holders of the bundled libraries, the Apache-2.0 app dependencies and an accurate source offer.
 
 ## v1.0.10 — New project name and clear license notices
 

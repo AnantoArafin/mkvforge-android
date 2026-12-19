@@ -1,3 +1,5 @@
+Standard license text. The copyright holder of each bundled component that uses this license is named in NOTICE.md.
+
 MIT License
 
 Copyright (c) <year> <copyright holders>

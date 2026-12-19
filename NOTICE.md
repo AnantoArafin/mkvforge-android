@@ -4,7 +4,9 @@
 
 MKV Forge is an independent app. It is not the official MKVToolNix app, it is not connected to the MKVToolNix project, and it is not endorsed by that project or its author. The name MKVToolNix is used only to name the upstream command line tools that MKV Forge runs.
 
-The app is built with AI tools (vibe coded). The project owner provides the ideas, direction and bug reports.
+The MKVToolNix icons, logo and artwork are not used in this app. The MKV Forge icon is original.
+
+The app is built with AI tools (vibe coded). The project owner provides the ideas, direction and bug reports. Copyright in the app code is claimed to the extent that the law allows for AI-assisted work, including the owner's direction, selection, arrangement and edits. The code is offered under the license below either way.
 
 ## App code
 
@@ -20,11 +22,14 @@ The full license text is in [`LICENSE`](LICENSE) and in [`LICENSES/GPL-2.0.txt`]
 
 Source code: <https://github.com/AnantoArafin/mkvforge-android>
 
-## License of the combined APK
+## Licenses of the parts of the APK
 
-The combined APK includes components under LGPL-3.0 and Apache-2.0 and is therefore distributed under GPL-3.0-or-later terms.
+The APK is a collection of separately licensed parts:
 
-This does not change the license of the app source code, which stays GPL-2.0-or-later, and it does not change the license of any bundled component.
+- **App code** (Kotlin, including the AndroidX, Jetpack Compose and Kotlin libraries it links): the MKV Forge source is GPL-2.0-or-later. Because it is linked with Apache-2.0 libraries, the compiled app is distributed under GPL-3.0-or-later terms.
+- **Native tools and libraries** (the `lib*.so` files): separate programs and libraries. The app starts the tools as child processes and they load the libraries from the app's own folder. Each keeps its own license, listed below. The MKVToolNix tools are distributed here under GPL-2.0.
+
+Nothing in this notice relicenses any component.
 
 ## Bundled MKVToolNix command line tools
 
@@ -36,7 +41,7 @@ The bundled `mkvmerge`, `mkvinfo`, `mkvextract` and `mkvpropedit` binaries are M
 - Build recipe: Termux `x11-packages/mkvtoolnix/build.sh` at commit `236adff1c05d676246d68da95618706dc2ede258`
 - Recipe source: <https://github.com/termux/termux-packages/blob/236adff1c05d676246d68da95618706dc2ede258/x11-packages/mkvtoolnix/build.sh>
 - Upstream project: <https://codeberg.org/mbunkus/mkvtoolnix> (tag `release-104.0`, verified to exist)
-- License: GNU General Public License, version 2 or later
+- License: GNU General Public License, version 2. The project README says "GPL v2". The Debian copyright file lists GPL-2+ (version 2 or later). MKV Forge takes the stricter reading and distributes the tools under GPL-2.0 terms, which both readings allow.
 
 ### Changes made to the binaries
 
@@ -56,7 +61,7 @@ Termux package index used: `https://packages.termux.dev/apt/termux-main/dists/st
 
 | Bundled file(s) | Termux package and `.deb` file | Version | License (SPDX) | Upstream source |
 | --- | --- | --- | --- | --- |
-| `libmkvmerge.so`, `libmkvinfo.so`, `libmkvextract.so`, `libmkvpropedit.so` | `mkvtoolnix_104.0_aarch64.deb` (termux-x11) | 104.0 | GPL-2.0-or-later | <https://codeberg.org/mbunkus/mkvtoolnix> |
+| `libmkvmerge.so`, `libmkvinfo.so`, `libmkvextract.so`, `libmkvpropedit.so` | `mkvtoolnix_104.0_aarch64.deb` (termux-x11) | 104.0 | GPL-2.0 (see above) | <https://codeberg.org/mbunkus/mkvtoolnix> |
 | `libQt6Core.so` | `qt6-qtbase_6.12.1-1_aarch64.deb` | 6.12.1-1 | LGPL-3.0-only (used under LGPL-3.0) | <https://code.qt.io/cgit/qt/qtbase.git> |
 | `libebml.so` | `libebml_1.4.7_aarch64.deb` | 1.4.7 | LGPL-2.1-only | <https://github.com/Matroska-Org/libebml> |
 | `libmatroska.so` | `libmatroska_1.7.2_aarch64.deb` | 1.7.2 | LGPL-2.1-only | <https://github.com/Matroska-Org/libmatroska> |
@@ -83,12 +88,45 @@ Other Termux packages that the `mkvtoolnix` package or its libraries depend on (
 
 The full text of every license above is in [`LICENSES/`](LICENSES). OpenSSL 3 and later use the Apache License 2.0, so `LICENSES/Apache-2.0.txt` is the OpenSSL license text.
 
+## Copyright notices of bundled libraries
+
+The license texts in [`LICENSES/`](LICENSES) are the standard texts. The copyright holders of the bundled components are:
+
+- MKVToolNix: Moritz Bunkus and contributors.
+- Qt 6 Core: The Qt Company Ltd. and other Qt contributors.
+- libebml and libmatroska: Moritz Bunkus, Steve Lhomme, the Matroska non-profit organization and other contributors.
+- libogg, libvorbis, libFLAC: Xiph.Org Foundation and contributors (libFLAC also Josh Coalson).
+- OpenSSL (`libcrypto`): The OpenSSL Project Authors.
+- ICU (`libicu*`): Unicode, Inc. and others.
+- GLib: the GNOME contributors.
+- zlib: Jean-loup Gailly and Mark Adler.
+- zstd: Meta Platforms, Inc. and affiliates.
+- libdvdread: the libdvdread contributors.
+- GMP (`libgmp`) and libiconv: Free Software Foundation, Inc. and contributors.
+- PCRE2: University of Cambridge, Philip Hazel and Zoltan Herczeg.
+- double-conversion: Google Inc. and the V8 project authors.
+- Boost: the Boost authors.
+- libc++ (`libc++_shared`): the LLVM Project contributors.
+- libandroid-support, libandroid-posix-semaphore, libandroid-execinfo: Termux contributors and the original authors named in those packages.
+
+The exact copyright lines are in each upstream source tree and in the pinned Termux recipes. This list names the holders and does not replace those notices.
+
+## App dependencies and build tools
+
+These are linked into the app code. All are licensed under Apache-2.0 (`LICENSES/Apache-2.0.txt`). Where a dependency ships a NOTICE file, it stays with that dependency.
+
+- Kotlin standard library and kotlinx.coroutines: JetBrains s.r.o. and contributors.
+- AndroidX (core-ktx, activity-compose, lifecycle, documentfile), Jetpack Compose and Material 3: The Android Open Source Project.
+- Material Icons (`material-icons-extended`): Google LLC and The Android Open Source Project.
+
+Not shipped in the APK: the Gradle wrapper (Apache-2.0, Gradle Inc.) and the test libraries JUnit 4 (EPL-1.0) and `org.json`.
+
 ## Source code offer
 
-The complete corresponding source code for every GPL and LGPL component in a release is available:
+The source code for every GPL and LGPL component in a release is available:
 
 1. As a release asset: `MKVForge-source-vX.Y.Z.tar.gz` on the release page <https://github.com/AnantoArafin/mkvforge-android/releases>. The bundle holds this app's source at the release tag, the upstream MKVToolNix 104.0 source, the pinned Termux build recipes and patches, and `MANIFEST.txt` with the version and SHA-256 of every file.
-2. As a written offer, valid for at least three years from each release date: ask for the source in the repository's GitHub Issues (<https://github.com/AnantoArafin/mkvforge-android/issues>) and you will get the same source bundle.
+2. As a written offer, valid for at least three years from each release date: for the other GPL and LGPL libraries (Qt 6 Core, libebml, libmatroska, GLib, libiconv, libgmp and libdvdread), whose source tarballs are not in the bundle, ask in the repository's GitHub Issues (<https://github.com/AnantoArafin/mkvforge-android/issues>). You will get the exact source of the version listed above, for no more than the cost of physically providing it.
 3. From the upstream projects listed above, and from the Termux build recipes at the pinned commit.
 
 The app is distributed on the same GitHub repository that holds this source and notice, so the source is available from the same place as the binary.

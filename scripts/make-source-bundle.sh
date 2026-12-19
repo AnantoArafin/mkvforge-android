@@ -157,7 +157,8 @@ MANIFEST="$STAGE/MANIFEST.txt"
     echo "Created (UTC): $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
     echo "Created by: scripts/make-source-bundle.sh"
     echo
-    echo "App license: GPL-2.0-or-later (combined APK: GPL-3.0-or-later terms)"
+    echo "App license: GPL-2.0-or-later (distributed under GPL-3.0-or-later terms because of linked Apache-2.0 libraries)"
+    echo "Bundled native tools and libraries: separate programs, each under its own license (see NOTICE.md)"
     echo "App repository: https://github.com/AnantoArafin/mkvforge-android"
     echo
     echo "Bundled core: MKVToolNix $CORE_VERSION"

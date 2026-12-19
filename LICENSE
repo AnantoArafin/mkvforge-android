@@ -9,8 +9,10 @@ Foundation, either version 2 of the License, or (at your option) any later
 version.
 
 The full text of version 2 follows. The text of version 3 is in
-LICENSES/GPL-3.0.txt, because the combined APK is distributed under
-GPL-3.0-or-later terms.
+LICENSES/GPL-3.0.txt, because the app code is linked with Apache-2.0
+libraries and is therefore distributed under GPL-3.0-or-later terms.
+The bundled native tools and libraries are separate programs under their own
+licenses. See NOTICE.md.
 
 --------------------------------------------------------------------------------
 

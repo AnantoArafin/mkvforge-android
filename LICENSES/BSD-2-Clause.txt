@@ -1,3 +1,5 @@
+Standard license text. The copyright holder of each bundled component that uses this license is named in NOTICE.md.
+
 Copyright (c) <year> <owner> 
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:

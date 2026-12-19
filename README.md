@@ -73,7 +73,7 @@ MKV Forge is free software under the **GNU General Public License, version 2 or 
 
 The app bundles the MKVToolNix command line tools and their libraries. Each file keeps its own license. [`NOTICE.md`](NOTICE.md) lists every one of them with its exact version, license, upstream source and the Termux build recipe. [`LICENSES/`](LICENSES) holds the full text of each license, and the app shows them under **Settings → About → Licenses**.
 
-The combined APK includes components under LGPL-3.0 and Apache-2.0 and is therefore distributed under GPL-3.0-or-later terms. The app source code stays GPL-2.0-or-later.
+The APK is a collection of separately licensed parts. The app code is GPL-2.0-or-later and, because it is linked with Apache-2.0 libraries, is distributed under GPL-3.0-or-later terms. The bundled MKVToolNix tools are separate programs, distributed here under GPL-2.0, and the bundled libraries keep their own licenses (GPL, LGPL, BSD, MIT, Apache-2.0 and others). Nothing here relicenses any component.
 
 ### Source code offer
 
