@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 AnantoArafin
+#
+# Builds, signs and publishes a release when a v* tag is pushed.
+# The signing key lives only in the "release" environment secrets.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, sign and publish
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      # Every action below is pinned to a full commit SHA.
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up the Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: |
+            platforms;android-36
+            build-tools;36.0.0
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Decode the release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set +x
+          set -eu
+          umask 077
+          : "${KEYSTORE_B64:?KEYSTORE_B64 is not set}"
+          : "${KEYSTORE_PASSWORD:?KEYSTORE_PASSWORD is not set}"
+          : "${KEY_ALIAS:?KEY_ALIAS is not set}"
+          : "${KEY_PASSWORD:?KEY_PASSWORD is not set}"
+          if ! printf '%s' "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.p12" 2>/dev/null; then
+            echo "::error::KEYSTORE_B64 is not valid base64."
+            exit 1
+          fi
+          if [ ! -s "$RUNNER_TEMP/release.p12" ]; then
+            echo "::error::The decoded keystore is empty."
+            exit 1
+          fi
+          {
+            echo "MKVFORGE_STORE_FILE=$RUNNER_TEMP/release.p12"
+            echo "MKVFORGE_STORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "MKVFORGE_KEY_ALIAS=$KEY_ALIAS"
+            echo "MKVFORGE_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+          echo "Keystore decoded to \$RUNNER_TEMP/release.p12."
+
+      - name: Build the release APK
+        run: |
+          set -eu
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace
+          test -f app/build/outputs/apk/release/app-release.apk || {
+            echo "::error::app-release.apk not found. The release build was not signed (missing MKVFORGE_* variables)."
+            exit 1
+          }
+
+      - name: Check the signature and zip alignment
+        id: signcheck
+        run: |
+          set -eu
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$BUILD_TOOLS/zipalign" -c 4 "$APK"
+          echo "Zip alignment check passed."
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apksigner.txt"
+          if ! grep -qE 'Verified using v2 scheme.*: true' "$RUNNER_TEMP/apksigner.txt"; then
+            echo "::error::The APK has no v2 signature."
+            exit 1
+          fi
+          if ! grep -qE 'Verified using v3 scheme.*: true' "$RUNNER_TEMP/apksigner.txt"; then
+            echo "::error::The APK has no v3 signature."
+            exit 1
+          fi
+          FINGERPRINT=$(grep -m1 'Signer #1 certificate SHA-256 digest:' "$RUNNER_TEMP/apksigner.txt" | sed 's/.*digest:[[:space:]]*//')
+          if [ -z "$FINGERPRINT" ]; then
+            echo "::error::Could not read the signing certificate SHA-256."
+            exit 1
+          fi
+          echo "fingerprint=$FINGERPRINT" >> "$GITHUB_OUTPUT"
+          {
+            echo "## MKV Forge release ${GITHUB_REF_NAME}"
+            echo
+            echo "Signing certificate SHA-256: \`$FINGERPRINT\`"
+            echo
+            echo "Compare this value with the value in README.md and NOTICE.md."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Rename the APK
+        run: |
+          set -eu
+          TAG="$GITHUB_REF_NAME"
+          mkdir -p release
+          cp app/build/outputs/apk/release/app-release.apk "release/MKVForge-arm64-v8a-${TAG}.apk"
+
+      - name: Build the source bundle
+        run: |
+          set -eu
+          bash scripts/make-source-bundle.sh "$GITHUB_REF_NAME" release
+
+      - name: Write SHA256SUMS
+        run: |
+          set -eu
+          TAG="$GITHUB_REF_NAME"
+          cd release
+          sha256sum "MKVForge-arm64-v8a-$TAG.apk" "MKVForge-source-$TAG.tar.gz" > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Remove the decoded keystore
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/release.p12" "$RUNNER_TEMP/apksigner.txt"
+          echo "Removed the decoded keystore."
+
+      - name: Write the release notes
+        run: |
+          set -eu
+          TAG="$GITHUB_REF_NAME"
+          VERSION="${TAG#v}"
+          python3 - "$VERSION" > release-notes.md <<'PY'
+          import re, sys, pathlib
+          version = sys.argv[1]
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          pattern = re.compile(r"^## v" + re.escape(version) + r"\b.*?(?=^## |\Z)", re.M | re.S)
+          match = pattern.search(text)
+          if not match:
+              body = "See CHANGELOG.md in the repository for the changes in this version.\n"
+          else:
+              body = match.group(0).strip() + "\n"
+          sys.stdout.write(body)
+          PY
+          FINGERPRINT="${{ steps.signcheck.outputs.fingerprint }}"
+          cat >> release-notes.md <<EOF
+
+          ---
+
+          ## Download
+
+          - \`MKVForge-arm64-v8a-${TAG}.apk\` — arm64-v8a, Android 9 (API 28) or newer.
+          - \`MKVForge-source-${TAG}.tar.gz\` — full source bundle (app, upstream MKVToolNix 104.0, pinned Termux recipes, MANIFEST.txt with SHA-256 of every file).
+          - \`SHA256SUMS\` — checksums for both files.
+
+          ## Verify
+
+          \`\`\`bash
+          sha256sum -c SHA256SUMS
+          apksigner verify --print-certs MKVForge-arm64-v8a-${TAG}.apk
+          \`\`\`
+
+          Signing certificate SHA-256: \`${FINGERPRINT}\`
+
+          This value must match the one in README.md. A different value means the APK did not come from this pipeline.
+
+          ## About this app
+
+          - This app is **unofficial**. It is not the official MKVToolNix app and is not connected to the MKVToolNix project.
+          - The app is built with AI (vibe coded) from ideas, direction and bug reports by the project owner.
+          - App license: GNU GPL v2 or later. The combined APK includes LGPL-3.0 and Apache-2.0 components and is therefore distributed under GPL-3.0-or-later terms.
+          - Source code for every binary in this release is in the release asset \`MKVForge-source-${TAG}.tar.gz\`. As a written offer, valid for at least three years from this release date, you can also request the source in the repository's GitHub Issues.
+          - MKVToolNix is named only to identify the upstream command line tools that the app runs.
+
+          The APK was built and signed by GitHub Actions from tag \`${TAG}\`.
+          EOF
+          cat release-notes.md
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          TAG="$GITHUB_REF_NAME"
+          gh release create "$TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "MKV Forge $TAG" \
+            --notes-file release-notes.md \
+            "release/MKVForge-arm64-v8a-$TAG.apk" \
+            "release/MKVForge-source-$TAG.tar.gz" \
+            "release/SHA256SUMS"
