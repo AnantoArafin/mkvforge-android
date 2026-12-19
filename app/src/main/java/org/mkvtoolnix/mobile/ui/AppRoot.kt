@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -18,6 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +67,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -72,7 +75,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -82,9 +88,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import org.mkvtoolnix.mobile.BuildConfig
+import org.mkvtoolnix.mobile.updates.CoreUpdateChecker
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 import org.mkvtoolnix.mobile.engine.CommandBuilder
 import org.mkvtoolnix.mobile.engine.EngineStatus
 import org.mkvtoolnix.mobile.job.JobKind
@@ -275,6 +287,7 @@ fun MkvAppRoot(viewModel: AppViewModel) {
                     viewModel.clearStagingAndHistory()
                     showSettings = false
                 },
+                onAskNotifications = { askNotifications() },
             )
         }
 
@@ -481,22 +494,32 @@ private fun SettingsRoute(
     onSaveLogTxt: () -> Unit,
     onChooseDestination: () -> Unit,
     onClearStaging: () -> Unit,
+    onAskNotifications: () -> Unit,
 ) {
     val engine by viewModel.engine.collectAsStateWithLifecycle()
     val stress by viewModel.stress.collectAsStateWithLifecycle()
     val logRecorder by viewModel.logRecorder.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val developerMode by viewModel.developerMode.collectAsStateWithLifecycle()
+    val coreUpdate by viewModel.coreUpdate.collectAsStateWithLifecycle()
     SettingsSheet(
         engine = engine,
         stress = stress,
         logRecorder = logRecorder,
         themeMode = themeMode,
+        developerMode = developerMode,
+        coreUpdate = coreUpdate,
         destinationSet = !destinationUri.isNullOrBlank(),
         destinationLabel = destinationLabel,
         onDismiss = onDismiss,
         onSetTheme = viewModel::setTheme,
         onRefreshEngine = viewModel::refreshEngine,
         onRunStressTest = viewModel::runStressTest,
+        onEnableDeveloperMode = viewModel::enableDeveloperMode,
+        onDisableDeveloperMode = viewModel::disableDeveloperMode,
+        onCheckCoreUpdates = { viewModel.checkCoreUpdates(manual = true) },
+        onSendTestNotification = viewModel::sendCoreUpdateTestNotification,
+        onAskNotifications = onAskNotifications,
         onStartLogRecording = viewModel::startLogRecording,
         onStopLogRecording = viewModel::stopLogRecording,
         onSaveLogTxt = onSaveLogTxt,
@@ -566,12 +589,19 @@ private fun SettingsSheet(
     stress: StressUiState,
     logRecorder: LogRecorderUiState,
     themeMode: ThemeMode,
+    developerMode: Boolean,
+    coreUpdate: CoreUpdateUiState,
     destinationSet: Boolean,
     destinationLabel: String,
     onDismiss: () -> Unit,
     onSetTheme: (ThemeMode) -> Unit,
     onRefreshEngine: () -> Unit,
     onRunStressTest: () -> Unit,
+    onEnableDeveloperMode: () -> Unit,
+    onDisableDeveloperMode: () -> Unit,
+    onCheckCoreUpdates: () -> Unit,
+    onSendTestNotification: () -> Unit,
+    onAskNotifications: () -> Unit,
     onStartLogRecording: () -> Unit,
     onStopLogRecording: () -> Unit,
     onSaveLogTxt: () -> Unit,
@@ -617,6 +647,16 @@ private fun SettingsSheet(
 
             EngineSection(engine = engine, stress = stress, onRefreshEngine = onRefreshEngine, onRunStressTest = onRunStressTest)
 
+            if (developerMode) {
+                DeveloperSection(
+                    coreUpdate = coreUpdate,
+                    onCheckCoreUpdates = onCheckCoreUpdates,
+                    onSendTestNotification = onSendTestNotification,
+                    onDisableDeveloperMode = onDisableDeveloperMode,
+                    onAskNotifications = onAskNotifications,
+                )
+            }
+
             BugLogSection(
                 log = logRecorder,
                 onStart = onStartLogRecording,
@@ -643,10 +683,9 @@ private fun SettingsSheet(
                 }
             }
 
-            Text(
-                "MKVToolNix for Android · version ${BuildConfig.VERSION_NAME}\nUnofficial build · made with AI (vibe coded)\nNative engine: MKVToolNix 104.0 command line tools\nInterface: Jetpack Compose with Material 3 Expressive",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            AboutSection(
+                developerMode = developerMode,
+                onEnableDeveloperMode = onEnableDeveloperMode,
             )
 
             Banner(
@@ -658,6 +697,209 @@ private fun SettingsSheet(
                 "MKVToolNix is free software under the GNU GPL v2. The native engine is built from the open-source MKVToolNix project and the Termux Android packages.",
                 isWarning = false,
             )
+        }
+    }
+}
+
+private const val OWNER_NAME = "AnantoArafin"
+private const val OWNER_URL = "https://github.com/AnantoArafin"
+private const val REPO_URL = "https://github.com/AnantoArafin/mkvtoolnix-android"
+private const val OWNER_AVATAR_URL = "https://github.com/AnantoArafin.png?size=240"
+private const val DEVELOPER_MODE_TAPS = 7
+
+private object AvatarCache {
+    val bitmaps = ConcurrentHashMap<String, ImageBitmap>()
+}
+
+@Composable
+private fun rememberGitHubAvatar(url: String): ImageBitmap? {
+    var bitmap by remember(url) { mutableStateOf(AvatarCache.bitmaps[url]) }
+    LaunchedEffect(url) {
+        if (bitmap != null) return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "MKVToolNix-Android")
+                    setRequestProperty("Accept", "image/png,image/*")
+                }
+                try {
+                    connection.inputStream.use { stream -> BitmapFactory.decodeStream(stream)?.asImageBitmap() }
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrNull()
+        }
+        if (loaded != null) {
+            AvatarCache.bitmaps[url] = loaded
+            bitmap = loaded
+        }
+    }
+    return bitmap
+}
+
+private fun openExternalUrl(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
+@Composable
+private fun AboutSection(
+    developerMode: Boolean,
+    onEnableDeveloperMode: () -> Unit,
+) {
+    val context = LocalContext.current
+    var versionTaps by remember(developerMode) { mutableIntStateOf(0) }
+    val avatar = rememberGitHubAvatar(OWNER_AVATAR_URL)
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("About", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(
+                    onClick = { openExternalUrl(context, OWNER_URL) },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.size(56.dp),
+                ) {
+                    if (avatar != null) {
+                        Image(
+                            bitmap = avatar,
+                            contentDescription = "$OWNER_NAME GitHub avatar",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Text(OWNER_NAME.take(1), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(OWNER_NAME, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        "Project owner · ideas, direction and bug reports",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable(enabled = !developerMode) {
+                        versionTaps += 1
+                        if (versionTaps >= DEVELOPER_MODE_TAPS) {
+                            versionTaps = 0
+                            onEnableDeveloperMode()
+                        }
+                    }
+                    .padding(vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    "MKVToolNix for Android · version ${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!developerMode && versionTaps >= 3) {
+                    Text(
+                        "Tap ${DEVELOPER_MODE_TAPS - versionTaps} more times to enable developer mode.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    "Unofficial build · made with AI (vibe coded)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Native engine: MKVToolNix ${CoreUpdateChecker.BUNDLED_CORE_VERSION} command line tools",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Interface: Jetpack Compose with Material 3 Expressive",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { openExternalUrl(context, REPO_URL) }) { Text("GitHub repository") }
+                TextButton(onClick = { openExternalUrl(context, OWNER_URL) }) { Text("Owner profile") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeveloperSection(
+    coreUpdate: CoreUpdateUiState,
+    onCheckCoreUpdates: () -> Unit,
+    onSendTestNotification: () -> Unit,
+    onDisableDeveloperMode: () -> Unit,
+    onAskNotifications: () -> Unit,
+) {
+    val context = LocalContext.current
+    val notificationsAllowed = Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Developer mode", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Core library update alerts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = onDisableDeveloperMode) { Text("Turn off") }
+            }
+            Text(
+                "Bundled core · MKVToolNix ${CoreUpdateChecker.BUNDLED_CORE_VERSION}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            val status = when {
+                coreUpdate.checking -> "Checking the latest core version…"
+                coreUpdate.error != null -> "Check failed: ${coreUpdate.error}"
+                coreUpdate.latestVersion != null -> "Latest core release · v${coreUpdate.latestVersion}"
+                else -> "Latest core release · not checked yet"
+            }
+            Text(
+                status,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (coreUpdate.error != null) Tangerine else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (coreUpdate.updateAvailable && coreUpdate.latestVersion != null) {
+                Banner(
+                    "New MKVToolNix core libraries are available: v${coreUpdate.latestVersion}. This app bundles v${CoreUpdateChecker.BUNDLED_CORE_VERSION}. The app needs a new build with the updated tools and libraries.",
+                    isWarning = false,
+                )
+                TextButton(onClick = { openExternalUrl(context, coreUpdate.releaseUrl ?: CoreUpdateChecker.RELEASES_PAGE) }) {
+                    Text("Open core release page")
+                }
+            }
+            Text(
+                "Core dependencies: ${CoreUpdateChecker.BUNDLED_CORE_COMPONENTS.joinToString(", ")}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onCheckCoreUpdates, enabled = !coreUpdate.checking) {
+                    Text(if (coreUpdate.checking) "Checking…" else "Check for core updates")
+                }
+                TextButton(onClick = onSendTestNotification) { Text("Test notification") }
+            }
+            if (!notificationsAllowed) {
+                Text(
+                    "Notifications are blocked for this app. Allow them so core update alerts can show.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Tangerine,
+                )
+                TextButton(onClick = onAskNotifications) { Text("Allow notifications") }
+            }
         }
     }
 }

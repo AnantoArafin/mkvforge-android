@@ -45,6 +45,8 @@ import org.mkvtoolnix.mobile.log.AppLog
 import org.mkvtoolnix.mobile.model.buildChaptersXml
 import org.mkvtoolnix.mobile.model.buildTrackDrafts
 import org.mkvtoolnix.mobile.model.sanitizeFileName
+import org.mkvtoolnix.mobile.updates.CoreUpdateChecker
+import org.mkvtoolnix.mobile.updates.CoreUpdateNotifier
 import java.io.File
 import java.util.UUID
 
@@ -99,6 +101,16 @@ data class LogRecorderUiState(
 )
 
 @Immutable
+data class CoreUpdateUiState(
+    val checking: Boolean = false,
+    val checked: Boolean = false,
+    val latestVersion: String? = null,
+    val releaseUrl: String? = null,
+    val updateAvailable: Boolean = false,
+    val error: String? = null,
+)
+
+@Immutable
 data class EditUiState(
     val loading: Boolean = false,
     val loadingName: String? = null,
@@ -150,12 +162,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val logRecorder: StateFlow<LogRecorderUiState> = _logRecorder.asStateFlow()
     private var logJob: Job? = null
 
+    private val _developerMode = MutableStateFlow(prefs.developerMode)
+    val developerMode: StateFlow<Boolean> = _developerMode.asStateFlow()
+
+    private val _coreUpdate = MutableStateFlow(CoreUpdateUiState())
+    val coreUpdate: StateFlow<CoreUpdateUiState> = _coreUpdate.asStateFlow()
+    private var coreUpdateJob: Job? = null
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages = _messages.asSharedFlow()
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             _engine.value = ToolEngine.probe()
+        }
+        if (prefs.developerMode) {
+            checkCoreUpdates(manual = false)
         }
     }
 
@@ -203,6 +225,77 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 else "Stress test failed. Open Settings to read the result."
             )
         }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Developer mode and core library update check
+    // ---------------------------------------------------------------------------------------
+
+    fun enableDeveloperMode() {
+        prefs.developerMode = true
+        _developerMode.value = true
+        AppLog.log("Developer", "Developer mode enabled")
+        notify("Developer mode enabled.")
+        checkCoreUpdates(manual = false)
+    }
+
+    fun disableDeveloperMode() {
+        prefs.developerMode = false
+        _developerMode.value = false
+        coreUpdateJob?.cancel()
+        _coreUpdate.value = CoreUpdateUiState()
+        AppLog.log("Developer", "Developer mode disabled")
+        notify("Developer mode turned off.")
+    }
+
+    fun checkCoreUpdates(manual: Boolean = true) {
+        if (_coreUpdate.value.checking) return
+        _coreUpdate.update { it.copy(checking = true, error = null) }
+        coreUpdateJob?.cancel()
+        coreUpdateJob = viewModelScope.launch(Dispatchers.IO) {
+            val current = CoreUpdateChecker.BUNDLED_CORE_VERSION
+            val result = runCatching { CoreUpdateChecker.fetchLatest() }
+            val release = result.getOrNull()
+            if (release == null) {
+                val message = result.exceptionOrNull()?.message ?: "Could not check for core updates."
+                AppLog.log("Updates", "Core update check failed: $message")
+                _coreUpdate.value = CoreUpdateUiState(checking = false, checked = true, error = message)
+                if (manual) notify("Core update check failed: $message")
+                return@launch
+            }
+            val available = CoreUpdateChecker.isNewer(release.version, current)
+            _coreUpdate.value = CoreUpdateUiState(
+                checking = false,
+                checked = true,
+                latestVersion = release.version,
+                releaseUrl = release.releaseUrl,
+                updateAvailable = available,
+            )
+            AppLog.log("Updates", "Core update check: bundled=$current latest=${release.version} updateAvailable=$available")
+            if (available && prefs.lastNotifiedCoreVersion != release.version) {
+                val posted = CoreUpdateNotifier.show(getApplication(), release.version, release.releaseUrl, current)
+                if (posted) prefs.lastNotifiedCoreVersion = release.version
+            }
+            if (manual) {
+                notify(
+                    if (available) "Core update available: v${release.version}."
+                    else "Core libraries are up to date (v$current)."
+                )
+            }
+        }
+    }
+
+    fun sendCoreUpdateTestNotification() {
+        val ok = CoreUpdateNotifier.show(
+            context = getApplication(),
+            version = CoreUpdateChecker.BUNDLED_CORE_VERSION,
+            releaseUrl = CoreUpdateChecker.RELEASES_PAGE,
+            test = true,
+        )
+        notify(
+            if (ok) "Test notification sent."
+            else "Notifications are blocked. Allow notifications for this app in Android settings."
+        )
     }
 
     // ---------------------------------------------------------------------------------------

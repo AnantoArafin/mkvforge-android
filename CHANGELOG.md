@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.0.9 — Developer mode, core update alerts and About section
+
+- Added **Developer mode**.
+  - To turn it on, open **Settings**, scroll to **About**, and tap the version text **7 times**. A hint shows how many taps are left after the third tap.
+  - A new **Developer mode** card appears in Settings. Tap **Turn off** to leave developer mode.
+- Added **core library update alerts** in Developer mode.
+  - The app reads the latest MKVToolNix release tag from the official Codeberg repository and compares it with the bundled core version (104.0).
+  - When a newer core release exists, the app posts a system notification. Tap the notification to open the release page.
+  - The Developer mode card shows the bundled core version, the latest release, and the list of bundled core dependencies (tools and support libraries).
+  - **Check for core updates** runs the check at once. The check also runs when the app opens in developer mode and when you turn developer mode on.
+  - **Test notification** sends a test alert so you can check that notifications work on your phone. The app asks for notification permission when needed.
+- Added an **About** section in Settings.
+  - Shows the project owner's GitHub profile picture and name.
+  - Shows the app version, engine version and interface details.
+  - **GitHub repository** and **Owner profile** buttons open the links in your browser. Tap the profile picture to open the owner's profile too.
+- Added the internet permission. The app uses it only for the core update check and the owner profile picture.
+
 ## v1.0.8 — Fix MKV detection for Extract and Edit
 
 - Fixed a bug where a real Matroska (`.mkv`) file loaded fine in Inspect, but Extract and Edit said it was not a Matroska file.

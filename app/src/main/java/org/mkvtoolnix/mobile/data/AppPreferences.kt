@@ -23,6 +23,14 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_TREE_LABEL, null)
         set(value) = prefs.edit().putString(KEY_TREE_LABEL, value).apply()
 
+    var developerMode: Boolean
+        get() = prefs.getBoolean(KEY_DEVELOPER_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_DEVELOPER_MODE, value).apply()
+
+    var lastNotifiedCoreVersion: String?
+        get() = prefs.getString(KEY_LAST_CORE_NOTIFIED, null)
+        set(value) = prefs.edit().putString(KEY_LAST_CORE_NOTIFIED, value).apply()
+
     fun setDestination(uri: String, label: String) {
         prefs.edit().putString(KEY_TREE_URI, uri).putString(KEY_TREE_LABEL, label).apply()
     }
@@ -86,6 +94,8 @@ class AppPreferences(context: Context) {
         private const val KEY_TREE_URI = "destination_tree_uri"
         private const val KEY_TREE_LABEL = "destination_tree_label"
         private const val KEY_RECENTS = "recent_files"
+        private const val KEY_DEVELOPER_MODE = "developer_mode"
+        private const val KEY_LAST_CORE_NOTIFIED = "last_core_notified_version"
         private const val MAX_RECENTS = 8
     }
 }
