@@ -12,3 +12,4 @@ local.properties
 *.log
 
 .kotlin/
+release/*.apk

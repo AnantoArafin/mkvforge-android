@@ -1,0 +1,21 @@
+# Changelog
+
+## v1.0.0 — Initial release
+
+First public build of MKVToolNix for Android.
+
+- Jetpack Compose UI with a Material 3 Expressive look.
+- Four tools with native binaries bundled for `arm64-v8a`:
+  - Mux (`mkvmerge`)
+  - Inspect (`mkvinfo`)
+  - Extract (`mkvextract`)
+  - Edit headers and chapters (`mkvpropedit`)
+- Background jobs with progress and notifications.
+- Native engine status check on the Home screen.
+
+## v1.0.1 — Native engine fix
+
+- Native tools now start through `/system/bin/linker64`. If that fails, the app tries a direct start.
+- The engine check now shows the real error text when a tool does not start. Before, it showed only a generic message.
+- The Check button now refreshes the engine status.
+- Includes all needed support libraries in the APK. File names use plain `.so` names so Android extracts them on install.
