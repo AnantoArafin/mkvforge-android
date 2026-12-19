@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 AnantoArafin
+
 package org.mkvforge.mobile.ui
 
 import android.Manifest
@@ -833,6 +836,16 @@ private fun AboutSection(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(
+                    "Privacy: no analytics, no ads, no tracking, and no personal data collected. The app uses the internet only for the core update check (Codeberg) and the owner profile picture (GitHub).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Source: every release includes MKVForge-source-vX.Y.Z.tar.gz. You can also ask for the source in GitHub Issues for at least 3 years after a release.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { openExternalUrl(context, REPO_URL) }) { Text("GitHub repository") }
@@ -849,12 +862,25 @@ private fun AboutSection(
 @Composable
 private fun LicensesDialog(onClose: () -> Unit) {
     val context = LocalContext.current
-    val text = remember {
+    val notice = remember {
         runCatching {
-            val notice = context.assets.open("NOTICE.md").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val text = context.assets.open("NOTICE.md").bufferedReader(Charsets.UTF_8).use { it.readText() }
             val gpl = context.assets.open("LICENSE").bufferedReader(Charsets.UTF_8).use { it.readText() }
-            notice + "\n\n" + gpl
+            text + "\n\n" + gpl
         }.getOrElse { "The license text could not be read. Open the project repository to read it." }
+    }
+    val licenseNames = remember {
+        runCatching {
+            context.assets.list("licenses")?.sorted().orEmpty()
+        }.getOrDefault(emptyList())
+    }
+    var openLicense by remember { mutableStateOf<String?>(null) }
+    val openText = remember(openLicense) {
+        openLicense?.let { name ->
+            runCatching {
+                context.assets.open("licenses/$name").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            }.getOrElse { "The license text could not be read. Open the project repository to read it." }
+        }
     }
     Dialog(onDismissRequest = onClose) {
         Surface(
@@ -863,18 +889,49 @@ private fun LicensesDialog(onClose: () -> Unit) {
             modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
         ) {
             Column(modifier = Modifier.padding(20.dp)) {
-                Text("Licenses and source", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+                Text(
+                    if (openLicense == null) "Licenses and source" else openLicense!!.removeSuffix(".txt"),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
                 Spacer(Modifier.height(10.dp))
                 Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                    Text(
-                        text,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    if (openLicense == null) {
+                        Text(
+                            notice,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (licenseNames.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                "Full license texts",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            licenseNames.forEach { name ->
+                                TextButton(onClick = { openLicense = name }) {
+                                    Text(name.removeSuffix(".txt"))
+                                }
+                            }
+                        }
+                    } else {
+                        Text(
+                            openText.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
-                TextButton(onClick = onClose) { Text("Close") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (openLicense != null) {
+                        TextButton(onClick = { openLicense = null }) { Text("Back") }
+                    }
+                    TextButton(onClick = onClose) { Text("Close") }
+                }
             }
         }
     }
