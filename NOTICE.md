@@ -118,7 +118,7 @@ All other work (mux, inspect, extract, edit) happens on the device and needs no 
 
 ## Verifying a release
 
-Releases are built and signed by GitHub Actions from the tag. The APK signing certificate SHA-256 fingerprint is published in the README. To check a downloaded APK:
+Releases are built by GitHub Actions and signed in a separate job, from the tag. The build job has no signing key. The signing job does not check out this repository and runs no code from it. The APK signing certificate SHA-256 fingerprint is published in the README. To check a downloaded APK:
 
 ```bash
 apksigner verify --print-certs MKVForge-arm64-v8a-vX.Y.Z.apk

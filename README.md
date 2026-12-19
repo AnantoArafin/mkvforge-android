@@ -41,24 +41,19 @@ Run the JVM unit tests with:
 
 ### Release build
 
-A release build is signed only when these environment variables are set:
-
-| Variable | Meaning |
-| --- | --- |
-| `MKVFORGE_STORE_FILE` | path to the PKCS12 keystore |
-| `MKVFORGE_STORE_PASSWORD` | keystore password (also used as the key password) |
-| `MKVFORGE_KEY_ALIAS` | key alias |
-| `MKVFORGE_KEY_PASSWORD` | key password |
+Gradle never signs a release build. Run:
 
 ```bash
-MKVFORGE_STORE_FILE=/path/release.p12 \
-MKVFORGE_STORE_PASSWORD=... \
-MKVFORGE_KEY_ALIAS=mkvforge \
-MKVFORGE_KEY_PASSWORD=... \
 ./gradlew :app:assembleRelease
 ```
 
-Without those variables the task writes an **unsigned** APK to `app/build/outputs/apk/release/app-release-unsigned.apk`. It never falls back to the debug key.
+The task writes an **unsigned** APK to
+`app/build/outputs/apk/release/app-release-unsigned.apk`. It reads no keystore
+and no environment variable, so a local or CI Gradle build never needs a
+secret. Gradle never falls back to the debug key.
+
+The release pipeline signs the APK in a second job that has no repository code.
+See [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md).
 
 ## Build setup
 
@@ -98,7 +93,7 @@ Both requests send nothing about you or your files. Mux, inspect, extract and ed
 
 ## Verify releases
 
-Releases are built and signed by GitHub Actions from a `v*` tag. Each release page has the APK, `MKVForge-source-vX.Y.Z.tar.gz` and `SHA256SUMS`.
+Releases are built by GitHub Actions and signed in a separate job, from a `v*` tag. The build job has no secrets. The signing job does not check out the repository and runs no repository code. Each release page has the APK, `MKVForge-source-vX.Y.Z.tar.gz` and `SHA256SUMS`.
 
 ```bash
 sha256sum -c SHA256SUMS
