@@ -1,9 +1,11 @@
 package org.mkvtoolnix.mobile.engine
 
+import androidx.compose.runtime.Immutable
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Version and availability of the bundled native MKVToolNix command line tools. */
+@Immutable
 data class EngineStatus(
     val checked: Boolean = false,
     val ready: Boolean = false,
@@ -14,6 +16,7 @@ data class EngineStatus(
     val toolCount: Int get() = tools.size
 }
 
+@Immutable
 data class AttachmentInfo(
     val id: Int,
     val extractId: Int,
@@ -24,6 +27,7 @@ data class AttachmentInfo(
     val uid: Long?,
 )
 
+@Immutable
 data class ChapterInfo(
     val id: Int,
     val startMs: Long,
@@ -31,6 +35,7 @@ data class ChapterInfo(
     val title: String,
 )
 
+@Immutable
 data class TrackInfo(
     val id: Int,
     val type: String,
@@ -88,6 +93,7 @@ data class TrackInfo(
     }
 }
 
+@Immutable
 data class Identification(
     val fileName: String,
     val containerType: String,
@@ -113,6 +119,7 @@ data class Identification(
 }
 
 /** Result of inspecting a file: structured identification, plus the verbose mkvinfo tree for Matroska. */
+@Immutable
 data class Inspection(
     val info: Identification,
     val tree: String?,
@@ -214,7 +221,7 @@ object IdentificationParser {
             chapters = chapters,
             errors = root.optJSONArray("errors").stringList(),
             warnings = root.optJSONArray("warnings").stringList(),
-            rawJson = runCatching { root.toString(2) }.getOrDefault(jsonText),
+            rawJson = jsonText,
         )
     }
 

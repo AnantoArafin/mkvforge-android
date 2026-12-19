@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.Immutable
 import org.mkvtoolnix.mobile.data.AppPreferences
 import org.mkvtoolnix.mobile.data.FileStager
 import org.mkvtoolnix.mobile.engine.CommandBuilder
@@ -47,11 +48,13 @@ import org.mkvtoolnix.mobile.model.sanitizeFileName
 import java.io.File
 import java.util.UUID
 
+@Immutable
 data class MuxUiState(
     val draft: MuxDraft = MuxDraft(),
     val tab: Int = 0,
 )
 
+@Immutable
 data class InspectUiState(
     val loading: Boolean = false,
     val loadingName: String? = null,
@@ -64,6 +67,7 @@ data class InspectUiState(
     val sourceName: String? = null,
 )
 
+@Immutable
 data class ExtractUiState(
     val loading: Boolean = false,
     val loadingName: String? = null,
@@ -78,12 +82,14 @@ data class ExtractUiState(
     val wantTags: Boolean = false,
 )
 
+@Immutable
 data class StressUiState(
     val running: Boolean = false,
     val progress: String = "",
     val report: StressReport? = null,
 )
 
+@Immutable
 data class LogRecorderUiState(
     val recording: Boolean = false,
     val secondsLeft: Int = 0,
@@ -92,6 +98,7 @@ data class LogRecorderUiState(
     val finished: Boolean = false,
 )
 
+@Immutable
 data class EditUiState(
     val loading: Boolean = false,
     val loadingName: String? = null,
@@ -362,8 +369,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val engine = ensureEngine()
             for ((index, uri) in uris.withIndex()) {
                 val id = UUID.randomUUID().toString()
-                val displayName = stager.queryDisplayName(uri)
-                val size = stager.querySize(uri) ?: 0L
+                val meta = stager.queryMeta(uri)
+                val displayName = meta.name
+                val size = meta.sizeBytes ?: 0L
                 _mux.update { state ->
                     val draft = state.draft
                     val first = draft.sources.isEmpty()
@@ -379,7 +387,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     ).let { state.copy(draft = it, tab = if (first && index == 0) 0 else state.tab) }
                 }
                 try {
-                    val staged = stager.stage(uri) { progress ->
+                    val staged = stager.stage(uri, meta) { progress ->
                         updateSource(id) { it.copy(copyProgress = progress) }
                     }
                     if (_mux.value.draft.sources.none { it.id == id }) {
@@ -567,13 +575,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun inspectUri(uri: Uri) {
         _destination.value = AppDestination.Inspect
-        val name = stager.queryDisplayName(uri)
-        _inspect.value = InspectUiState(loading = true, loadingName = name)
+        _inspect.value = InspectUiState(loading = true)
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                val meta = stager.queryMeta(uri)
+                _inspect.update { if (it.loading) it.copy(loadingName = meta.name) else it }
                 val engine = ensureEngine()
                 if (!engine.ready) throw IllegalStateException(engine.message ?: "The native engine is not ready.")
-                val staged = stager.stage(uri)
+                val staged = stager.stage(uri, meta)
                 AppLog.log("Import", "Staged ${staged.name} from the Inspect tab")
                 loadSharedFile(staged.path, staged.name, staged.sizeBytes, action = "Inspected")
             } catch (e: Exception) {
@@ -680,13 +689,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun extractUri(uri: Uri) {
         _destination.value = AppDestination.Extract
-        val name = stager.queryDisplayName(uri)
-        _extract.value = ExtractUiState(loading = true, loadingName = name)
+        _extract.value = ExtractUiState(loading = true)
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                val meta = stager.queryMeta(uri)
+                _extract.update { if (it.loading) it.copy(loadingName = meta.name) else it }
                 val engine = ensureEngine()
                 if (!engine.ready) throw IllegalStateException(engine.message ?: "The native engine is not ready.")
-                val staged = stager.stage(uri)
+                val staged = stager.stage(uri, meta)
                 AppLog.log("Import", "Staged ${staged.name} from the Extract tab")
                 loadSharedFile(staged.path, staged.name, staged.sizeBytes, action = "Opened for extraction")
             } catch (e: Exception) {
@@ -714,6 +724,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setExtractTags(value: Boolean) {
         _extract.update { it.copy(wantTags = value) }
+    }
+
+    fun setAllExtractTracks(selected: Boolean) {
+        _extract.update { state ->
+            val ids = state.info?.tracks?.map { it.id }?.toSet().orEmpty()
+            state.copy(selectedTrackIds = if (selected) ids else emptySet())
+        }
     }
 
     private fun Set<Int>.toggle(id: Int): Set<Int> = if (id in this) this - id else this + id
@@ -781,13 +798,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun editUri(uri: Uri) {
         _destination.value = AppDestination.Edit
-        val name = stager.queryDisplayName(uri)
-        _edit.value = EditUiState(loading = true, loadingName = name)
+        _edit.value = EditUiState(loading = true)
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                val meta = stager.queryMeta(uri)
+                _edit.update { if (it.loading) it.copy(loadingName = meta.name) else it }
                 val engine = ensureEngine()
                 if (!engine.ready) throw IllegalStateException(engine.message ?: "The native engine is not ready.")
-                val staged = stager.stage(uri)
+                val staged = stager.stage(uri, meta)
                 AppLog.log("Import", "Staged ${staged.name} from the Edit tab")
                 loadSharedFile(staged.path, staged.name, staged.sizeBytes, action = "Opened in editor")
             } catch (e: Exception) {

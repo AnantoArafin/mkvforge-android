@@ -1,5 +1,6 @@
 package org.mkvtoolnix.mobile.model
 
+import androidx.compose.runtime.Immutable
 import org.mkvtoolnix.mobile.engine.AttachmentInfo
 import org.mkvtoolnix.mobile.engine.ChapterInfo
 import org.mkvtoolnix.mobile.engine.Identification
@@ -40,6 +41,7 @@ fun trackKind(type: String): TrackKind = when (type.lowercase()) {
 }
 
 /** Per-track mux settings. [original*] values come from the source file so we only emit real changes. */
+@Immutable
 data class TrackDraft(
     val trackId: Int,
     val type: String,
@@ -59,6 +61,7 @@ data class TrackDraft(
     val label: String get() = "$codecName · ${TrackInfo.typeLabel(type)}"
 }
 
+@Immutable
 data class SourceDraft(
     val id: String,
     val path: String,
@@ -75,6 +78,7 @@ data class SourceDraft(
     val durationMs: Long? get() = info?.durationMs
 }
 
+@Immutable
 data class AttachmentDraft(
     val id: String,
     val path: String,
@@ -82,11 +86,13 @@ data class AttachmentDraft(
     val sizeBytes: Long,
 )
 
+@Immutable
 data class ExtraFileDraft(
     val path: String,
     val name: String,
 )
 
+@Immutable
 data class MuxDraft(
     val sources: List<SourceDraft> = emptyList(),
     val format: ContainerFormat = ContainerFormat.MKV,
@@ -138,6 +144,7 @@ data class MuxDraft(
     }
 }
 
+@Immutable
 data class RecentFile(
     val name: String,
     val path: String,
@@ -252,6 +259,7 @@ fun buildTrackDrafts(tracks: List<TrackInfo>): List<TrackDraft> = tracks.map { t
 // Header editor / chapter editor drafts
 // ---------------------------------------------------------------------------------------------
 
+@Immutable
 data class TrackEditDraft(
     val trackId: Int,
     val type: String,
@@ -271,12 +279,14 @@ data class TrackEditDraft(
             defaultFlag != originalDefault || forcedFlag != originalForced
 }
 
+@Immutable
 data class ChapterDraft(
     val startMs: Long,
     val endMs: Long?,
     val title: String,
 )
 
+@Immutable
 data class EditDraft(
     val sourcePath: String,
     val sourceName: String,
@@ -388,8 +398,10 @@ fun formatChapterTimestamp(ms: Long): String {
     return "%02d:%02d:%02d.%03d".format(hours, minutes, seconds, millis)
 }
 
+private val INVALID_FILE_NAME_CHARS = Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]")
+
 fun sanitizeFileName(name: String): String {
-    val cleaned = name.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F]"), "_").trim().trimEnd('.')
+    val cleaned = name.replace(INVALID_FILE_NAME_CHARS, "_").trim().trimEnd('.')
     return cleaned.ifBlank { "file" }.take(120)
 }
 

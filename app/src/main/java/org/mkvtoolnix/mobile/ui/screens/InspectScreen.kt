@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +72,12 @@ import org.mkvtoolnix.mobile.ui.components.TrackKindBadge
 import org.mkvtoolnix.mobile.ui.components.WorkbenchCard
 
 private val INSPECT_TABS = listOf("Overview", "Tracks", "Extras", "Element tree")
+
+private val TRACK_DETAIL_KEYS = setOf(
+    "pixel_dimensions", "display_dimensions", "video_fps", "default_duration",
+    "channels", "sampling_frequency", "sampling_frequency_output", "bits_per_sample", "audio_channels", "audio_sampling_rate",
+    "sub_charenc", "max_block_addition_id", "codec_private_length", "language_ietf", "enabled_track",
+)
 
 @Composable
 fun InspectScreen(
@@ -375,13 +382,11 @@ private fun TrackDetailCard(ordinal: Int, track: TrackInfo) {
                 if (track.defaultTrack) InfoChip("Default", container = MaterialTheme.colorScheme.tertiaryContainer, content = MaterialTheme.colorScheme.onTertiaryContainer)
                 if (track.forcedTrack) InfoChip("Forced", container = MaterialTheme.colorScheme.secondaryContainer, content = MaterialTheme.colorScheme.onSecondaryContainer)
             }
-            val interesting = track.properties.filterKeys { key ->
-                key in setOf(
-                    "pixel_dimensions", "display_dimensions", "video_fps", "default_duration",
-                    "channels", "sampling_frequency", "sampling_frequency_output", "bits_per_sample", "audio_channels", "audio_sampling_rate",
-                    "sub_charenc", "max_block_addition_id", "codec_private_length", "language_ietf", "enabled_track",
-                ) || (!key.startsWith("language") && !key.endsWith("_track") && key != "track_name")
-            }.keys.sorted()
+            val interesting = remember(track) {
+                track.properties.keys.filter { key ->
+                    key in TRACK_DETAIL_KEYS || (!key.startsWith("language") && !key.endsWith("_track") && key != "track_name")
+                }.sorted()
+            }
             if (interesting.isNotEmpty()) {
                 Spacer(Modifier.height(10.dp))
                 Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f), modifier = Modifier.fillMaxWidth()) {
@@ -480,7 +485,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.treeItems(tree: Strin
             } else {
                 SectionHeader(
                     title = "mkvinfo tree",
-                    subtitle = "${tree.lines().size} elements shown. Tree mode stops at the first cluster, like mkvinfo on the desktop.",
+                    subtitle = "${remember(tree) { tree.lines().size }} elements shown. Tree mode stops at the first cluster, like mkvinfo on the desktop.",
                     trailing = {
                         TextButton(onClick = onCopy) { Text("Copy") }
                     },

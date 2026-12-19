@@ -6,6 +6,8 @@ import org.mkvtoolnix.mobile.log.AppLog
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class EngineException(message: String, val output: String = "") : Exception(message)
@@ -75,20 +77,23 @@ object ToolEngine {
 
     /** Reads stdout+stderr, splitting on CR and LF so carriage-return progress updates arrive live. */
     private fun readLines(process: Process, onLine: (String) -> Unit) {
-        val reader = BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8), 4096)
-        val buffer = StringBuilder()
+        val reader = BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8), 8192)
+        val buffer = StringBuilder(256)
+        val chunk = CharArray(4096)
         try {
             while (true) {
-                val value = reader.read()
-                if (value == -1) break
-                val ch = value.toChar()
-                if (ch == '\n' || ch == '\r') {
-                    if (buffer.isNotEmpty()) {
-                        onLine(buffer.toString())
-                        buffer.clear()
+                val count = reader.read(chunk)
+                if (count == -1) break
+                for (index in 0 until count) {
+                    val ch = chunk[index]
+                    if (ch == '\n' || ch == '\r') {
+                        if (buffer.isNotEmpty()) {
+                            onLine(buffer.toString())
+                            buffer.setLength(0)
+                        }
+                    } else {
+                        buffer.append(ch)
                     }
-                } else {
-                    buffer.append(ch)
                 }
             }
             if (buffer.isNotEmpty()) onLine(buffer.toString())
@@ -99,6 +104,9 @@ object ToolEngine {
         }
     }
 
+    private val WHITESPACE = Regex("\\s+")
+    private val ATTACHMENT_ID = Regex("^Attachment ID (\\d+):.*$", RegexOption.MULTILINE)
+
     data class BinaryInfo(val name: String, val path: String, val version: String)
 
     private fun firstLine(result: ProcessResult): String =
@@ -107,8 +115,15 @@ object ToolEngine {
     private fun brief(result: ProcessResult): String {
         if (result.exitCode == -2) return "timed out"
         val line = result.output.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-        return if (line.isBlank()) "exit code ${result.exitCode}" else line.replace(Regex("\\s+"), " ").take(600)
+        return if (line.isBlank()) "exit code ${result.exitCode}" else line.replace(WHITESPACE, " ").take(600)
     }
+
+    private data class ProbeAttempt(
+        val name: String,
+        val missing: Boolean,
+        val linker: ProcessResult?,
+        val direct: ProcessResult?,
+    )
 
     /** Checks that every tool starts and prints its version. Safe to call from a background thread. */
     fun probe(): EngineStatus {
@@ -133,32 +148,63 @@ object ToolEngine {
             )
         }
         val canUseLinker = linkerAvailable()
+        fun toolAvailable(name: String): Boolean = binary(name).let {
+            it.isFile && (it.canExecute() || (canUseLinker && it.canRead()))
+        }
+        // Start the four version checks at the same time so the startup probe finishes faster.
+        val pool = Executors.newFixedThreadPool(names.size)
+        val outcomes = try {
+            names.map { name ->
+                name to pool.submit(Callable {
+                    if (!toolAvailable(name)) return@Callable ProbeAttempt(name, true, null, null)
+                    val versionArgs = listOf(name, "--version")
+                    val linkerResult = if (canUseLinker) {
+                        runBlockingCommand(versionArgs, timeoutSeconds = 10, viaLinker = true)
+                    } else {
+                        null
+                    }
+                    if (linkerResult != null && linkerResult.exitCode == 0) {
+                        return@Callable ProbeAttempt(name, false, linkerResult, null)
+                    }
+                    val directResult = runBlockingCommand(versionArgs, timeoutSeconds = 10, viaLinker = false)
+                    if (directResult.exitCode == 0) {
+                        return@Callable ProbeAttempt(name, false, linkerResult, directResult)
+                    }
+                    ProbeAttempt(name, false, linkerResult, directResult)
+                })
+            }.map { (name, future) ->
+                try {
+                    future.get()
+                } catch (e: Exception) {
+                    ProbeAttempt(name, false, null, ProcessResult(-1, e.message ?: "probe failed"))
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+        }
         var linkerWins = 0
         var directWins = 0
-        for (name in names) {
-            if (!hasTool(name)) {
+        for (outcome in outcomes) {
+            val name = outcome.name
+            if (outcome.missing) {
                 failures += "$name: file missing"
                 continue
             }
-            val versionArgs = listOf(name, "--version")
-            var linkerResult: ProcessResult? = null
-            if (canUseLinker) {
-                linkerResult = runBlockingCommand(versionArgs, timeoutSeconds = 10, viaLinker = true)
-                if (linkerResult.exitCode == 0) {
-                    tools[name] = firstLine(linkerResult)
-                    linkerWins++
-                    continue
-                }
+            val linkerResult = outcome.linker
+            if (linkerResult != null && linkerResult.exitCode == 0) {
+                tools[name] = firstLine(linkerResult)
+                linkerWins++
+                continue
             }
-            val directResult = runBlockingCommand(versionArgs, timeoutSeconds = 10, viaLinker = false)
-            if (directResult.exitCode == 0) {
+            val directResult = outcome.direct
+            if (directResult != null && directResult.exitCode == 0) {
                 tools[name] = firstLine(directResult)
                 directWins++
                 continue
             }
             val detail = buildString {
                 if (linkerResult != null) append("linker: ").append(brief(linkerResult)).append("; ")
-                append("direct: ").append(brief(directResult))
+                if (directResult != null) append("direct: ").append(brief(directResult))
             }
             failures += "$name: $detail"
         }
@@ -273,17 +319,19 @@ object ToolEngine {
 
         if (parsed.isMatroska) {
             // mkvmerge -i lists attachment IDs in the same numbering that mkvextract expects.
-            val plain = runBlockingCommand(listOf(CommandBuilder.MKVMERGE, "-i", path), timeoutSeconds = 60)
-            val attachmentIds = Regex("^Attachment ID (\\d+):.*$", RegexOption.MULTILINE)
-                .findAll(plain.output)
-                .mapNotNull { it.groupValues[1].toIntOrNull() }
-                .toList()
-            if (attachmentIds.isNotEmpty() && attachmentIds.size == parsed.attachments.size) {
-                info = parsed.copy(
-                    attachments = parsed.attachments.mapIndexed { index, attachment ->
-                        attachment.copy(extractId = attachmentIds[index])
-                    },
-                )
+            // Skip the extra process when the file has no attachments.
+            if (parsed.attachments.isNotEmpty()) {
+                val plain = runBlockingCommand(listOf(CommandBuilder.MKVMERGE, "-i", path), timeoutSeconds = 60)
+                val attachmentIds = ATTACHMENT_ID.findAll(plain.output)
+                    .mapNotNull { it.groupValues[1].toIntOrNull() }
+                    .toList()
+                if (attachmentIds.isNotEmpty() && attachmentIds.size == parsed.attachments.size) {
+                    info = parsed.copy(
+                        attachments = parsed.attachments.mapIndexed { index, attachment ->
+                            attachment.copy(extractId = attachmentIds[index])
+                        },
+                    )
+                }
             }
 
             if (hasTool(CommandBuilder.MKVINFO)) {

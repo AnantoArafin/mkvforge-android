@@ -81,6 +81,7 @@ fun ExtractScreen(
     runningJob: JobStatus.Running?,
     onPickFile: () -> Unit,
     onToggleTrack: (Int) -> Unit,
+    onSetAllTracks: (Boolean) -> Unit,
     onToggleTimestamps: (Int) -> Unit,
     onToggleAttachment: (Int) -> Unit,
     onSetChapters: (Boolean) -> Unit,
@@ -154,11 +155,7 @@ fun ExtractScreen(
                                 subtitle = "${state.selectedTrackIds.size} of ${info.tracks.size} selected",
                                 trailing = {
                                     TextButton(onClick = {
-                                        val all = state.selectedTrackIds.size == info.tracks.size
-                                        info.tracks.forEach { track ->
-                                            if (all && track.id in state.selectedTrackIds) onToggleTrack(track.id)
-                                            if (!all && track.id !in state.selectedTrackIds) onToggleTrack(track.id)
-                                        }
+                                        onSetAllTracks(state.selectedTrackIds.size != info.tracks.size)
                                     }) {
                                         Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(17.dp))
                                         Spacer(Modifier.width(4.dp))

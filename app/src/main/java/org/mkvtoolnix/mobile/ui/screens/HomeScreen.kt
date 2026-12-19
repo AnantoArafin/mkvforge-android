@@ -38,6 +38,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +72,8 @@ import org.mkvtoolnix.mobile.ui.theme.Aqua
 import org.mkvtoolnix.mobile.ui.theme.Ink
 import org.mkvtoolnix.mobile.ui.theme.Lime
 import org.mkvtoolnix.mobile.ui.theme.Tangerine
+
+private val ENGINE_VERSION_REGEX = Regex("v?([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)")
 
 @Composable
 fun HomeScreen(
@@ -205,7 +208,7 @@ fun HomeScreen(
                 )
             }
         } else {
-            items(recents.size) { index ->
+            items(recents.size, key = { index -> recents[index].path }) { index ->
                 val recent = recents[index]
                 RecentFileCard(
                     recent = recent,
@@ -346,7 +349,9 @@ private fun EngineStrip(engine: EngineStatus, onRefreshEngine: () -> Unit) {
         !engine.checked -> Tangerine
         else -> MaterialTheme.colorScheme.error
     }
-    val version = engine.tools.values.firstOrNull()?.let { Regex("v?([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)").find(it)?.groupValues?.get(1) }
+    val version = remember(engine.tools) {
+        engine.tools.values.firstOrNull()?.let { ENGINE_VERSION_REGEX.find(it)?.groupValues?.get(1) }
+    }
     Surface(
         onClick = onRefreshEngine,
         shape = MaterialTheme.shapes.large,

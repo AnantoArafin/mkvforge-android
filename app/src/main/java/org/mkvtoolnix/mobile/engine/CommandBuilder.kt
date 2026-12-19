@@ -433,9 +433,11 @@ object CommandBuilder {
         return result
     }
 
+    private val SAFE_ARG = Regex("[A-Za-z0-9_@%+=:,./-]+")
+
     fun quoteArg(arg: String): String {
         if (arg.isEmpty()) return "''"
-        if (arg.matches(Regex("[A-Za-z0-9_@%+=:,./-]+"))) return arg
+        if (SAFE_ARG.matches(arg)) return arg
         return "'" + arg.replace("'", "'\\''") + "'"
     }
 

@@ -367,7 +367,7 @@ private fun EditHeaderTab(
                 subtitle = "Changes apply in file order. Track numbers match mkvpropedit.",
             )
         }
-        items(draft.tracks.size) { index ->
+        items(draft.tracks.size, key = { index -> draft.tracks[index].trackId }) { index ->
             val track = draft.tracks[index]
             EditTrackCard(
                 ordinal = index + 1,

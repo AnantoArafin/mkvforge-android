@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.0.6 — Smoothness and speed pass
+
+This release makes the app faster and lighter on memory, so it runs smoother on older phones. All tools and features stay the same.
+
+- **Faster start-up check.** The four native tools now report their versions at the same time instead of one by one.
+- **Faster file import.** The app reads the file name and size in one query instead of three. It also skips the extra `mkvmerge -i` process when a file has no attachments.
+- **Less work on the main thread.** File name lookup now runs on a background thread, so the screen does not stall during import.
+- **Faster output reading.** Native tool output is read in blocks instead of one character at a time. Progress lines use pre-built parsers, which lowers CPU use during long jobs.
+- **Lower memory use.** The app keeps the compact identification JSON instead of building a second pretty-printed copy.
+- **Smother screens.** State classes are marked stable, each screen only listens to its own state, and job progress updates no longer redraw the whole app. The command preview, extraction plan and validation result are cached and only rebuilt when their input changes.
+- **The log recorder stops on time.** After the 60-second window, logging switches off fully and costs no CPU.
+
 ## v1.0.5 — Bug report log and one import for all tabs
 
 - Added an in-app **Bug report log** recorder in Settings.

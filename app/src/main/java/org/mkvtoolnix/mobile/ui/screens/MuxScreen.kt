@@ -129,7 +129,7 @@ fun MuxScreen(
 ) {
     val draft = state.draft
     val destinationSet = !destinationUri.isNullOrBlank()
-    val validation = draft.validationError()
+    val validation = remember(draft) { draft.validationError() }
     val jobRunning = runningJob != null
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -284,7 +284,7 @@ private fun SourcesTab(
             }
             item { HowItWorksCard() }
         } else {
-            items(draft.sources.size) { index ->
+            items(draft.sources.size, key = { index -> draft.sources[index].id }) { index ->
                 SourceCard(index = index, source = draft.sources[index], onRemove = { onRemoveSource(draft.sources[index].id) })
             }
             item {
@@ -1032,7 +1032,9 @@ private fun CommandTab(
     onCopyCommand: () -> Unit,
     onCancelJob: () -> Unit,
 ) {
-    val command = CommandBuilder.previewMuxCommand(draft, if (destinationSet) destinationLabel else "Destination")
+    val command = remember(draft, destinationSet, destinationLabel) {
+        CommandBuilder.previewMuxCommand(draft, if (destinationSet) destinationLabel else "Destination")
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 12.dp, bottom = 196.dp),

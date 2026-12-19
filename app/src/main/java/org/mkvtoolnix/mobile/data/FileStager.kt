@@ -14,6 +14,11 @@ data class StagedFile(
     val sizeBytes: Long,
 )
 
+data class FileMeta(
+    val name: String,
+    val sizeBytes: Long?,
+)
+
 /**
  * Native MKVToolNix tools need real file paths. Files chosen through the Storage Access Framework
  * are therefore copied into app-private staging storage before a tool touches them.
@@ -22,43 +27,46 @@ class FileStager(private val context: Context) {
 
     private val resolver: ContentResolver get() = context.contentResolver
 
-    val stagingDir: File
-        get() = File(context.filesDir, "staging").apply { mkdirs() }
+    private val stagingDir: File by lazy { File(context.filesDir, "staging").apply { mkdirs() } }
 
-    fun queryDisplayName(uri: Uri): String {
+    /** Reads the display name and size in one query instead of two. */
+    fun queryMeta(uri: Uri): FileMeta {
         var name: String? = null
+        var size: Long? = null
         runCatching {
-            resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            resolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
                 if (cursor.moveToFirst()) {
-                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    if (index >= 0) name = cursor.getString(index)
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (nameIndex >= 0 && !cursor.isNull(nameIndex)) name = cursor.getString(nameIndex)
+                    val sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) size = cursor.getLong(sizeIndex)
                 }
             }
         }
-        return name?.takeIf { it.isNotBlank() }
+        val resolvedName = name?.takeIf { it.isNotBlank() }
             ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
             ?: "file"
+        return FileMeta(resolvedName, size)
     }
 
-    fun querySize(uri: Uri): Long? {
-        runCatching {
-            resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val index = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (index >= 0 && !cursor.isNull(index)) return cursor.getLong(index)
-                }
-            }
-        }
-        return null
-    }
+    fun queryDisplayName(uri: Uri): String = queryMeta(uri).name
+
+    fun querySize(uri: Uri): Long? = queryMeta(uri).sizeBytes
 
     /**
      * Copies [uri] into staging storage. [onProgress] is called with 0f..1f, or null when the total
-     * size is unknown.
+     * size is unknown. Pass [meta] when it was already read to skip the extra query.
      */
-    fun stage(uri: Uri, onProgress: ((Float?) -> Unit)? = null): StagedFile {
-        val displayName = sanitizeFileName(queryDisplayName(uri))
-        val total = querySize(uri)?.takeIf { it > 0 }
+    fun stage(uri: Uri, meta: FileMeta? = null, onProgress: ((Float?) -> Unit)? = null): StagedFile {
+        val fileMeta = meta ?: queryMeta(uri)
+        val displayName = sanitizeFileName(fileMeta.name)
+        val total = fileMeta.sizeBytes?.takeIf { it > 0 }
         val id = UUID.randomUUID().toString().take(8)
         val target = File(stagingDir, "${id}_$displayName")
         val part = File(stagingDir, "${id}_$displayName.part")

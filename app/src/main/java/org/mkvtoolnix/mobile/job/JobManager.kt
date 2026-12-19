@@ -295,13 +295,17 @@ object JobManager {
         runCatching { dir.deleteRecursively() }
     }
 
+    private val GUI_PROGRESS = Regex("#GUI#progress\\s+(\\d{1,3})%")
+    private val PERCENT = Regex("(\\d{1,3})\\s?%")
+    private val WHITESPACE = Regex("\\s+")
+
     private fun parsePercent(line: String): Int? {
         if (!line.contains('%')) return null
         if (line.startsWith("#GUI#")) {
-            Regex("#GUI#progress\\s+(\\d{1,3})%").find(line)?.let { return it.groupValues[1].toIntOrNull()?.coerceIn(0, 100) }
+            GUI_PROGRESS.find(line)?.let { return it.groupValues[1].toIntOrNull()?.coerceIn(0, 100) }
         }
         if (line.contains("progress", ignoreCase = true)) {
-            Regex("(\\d{1,3})\\s?%").find(line)?.let { return it.groupValues[1].toIntOrNull()?.coerceIn(0, 100) }
+            PERCENT.find(line)?.let { return it.groupValues[1].toIntOrNull()?.coerceIn(0, 100) }
         }
         return null
     }
@@ -310,7 +314,7 @@ object JobManager {
         var text = line.trim()
         if (text.startsWith("#GUI#")) {
             text = text.removePrefix("#GUI#")
-            text = text.replace("#", " ").replace(Regex("\\s+"), " ").trim()
+            text = text.replace("#", " ").replace(WHITESPACE, " ").trim()
         }
         return text
     }

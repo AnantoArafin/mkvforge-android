@@ -1,5 +1,6 @@
 package org.mkvtoolnix.mobile.engine
 
+import androidx.compose.runtime.Immutable
 import java.io.File
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
@@ -7,6 +8,7 @@ import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 
 /** Result of the in-app stress test of the native tools. */
+@Immutable
 data class StressReport(
     val ok: Boolean,
     val checks: List<Check>,

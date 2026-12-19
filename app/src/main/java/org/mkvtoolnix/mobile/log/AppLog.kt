@@ -51,7 +51,10 @@ object AppLog {
     /** Adds a line only while the recording window is open. Safe to call from any thread. */
     fun log(tag: String, message: String) {
         if (!recording) return
-        if (SystemClock.elapsedRealtime() > endAtMillis) return
+        if (SystemClock.elapsedRealtime() > endAtMillis) {
+            recording = false
+            return
+        }
         val text = message.trim().ifEmpty { return }
         synchronized(lock) {
             if (!recording) return

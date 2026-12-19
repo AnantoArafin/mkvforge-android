@@ -82,6 +82,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.mkvtoolnix.mobile.BuildConfig
 import org.mkvtoolnix.mobile.engine.CommandBuilder
 import org.mkvtoolnix.mobile.engine.EngineStatus
@@ -117,17 +119,20 @@ fun MkvAppRoot(viewModel: AppViewModel) {
     MkvTheme(themeMode = themeMode) {
         val context = LocalContext.current
         val destination by viewModel.destination.collectAsStateWithLifecycle()
-        val engine by viewModel.engine.collectAsStateWithLifecycle()
-        val muxState by viewModel.mux.collectAsStateWithLifecycle()
-        val inspectState by viewModel.inspect.collectAsStateWithLifecycle()
-        val extractState by viewModel.extract.collectAsStateWithLifecycle()
-        val editState by viewModel.edit.collectAsStateWithLifecycle()
-        val stress by viewModel.stress.collectAsStateWithLifecycle()
-        val logRecorder by viewModel.logRecorder.collectAsStateWithLifecycle()
-        val recents by viewModel.recents.collectAsStateWithLifecycle()
         val destinationUri by viewModel.destinationUri.collectAsStateWithLifecycle()
         val destinationLabel by viewModel.destinationLabel.collectAsStateWithLifecycle()
-        val jobStatus by JobManager.status.collectAsStateWithLifecycle()
+        // Only collect finished jobs here so job progress does not recompose the whole app shell.
+        val terminalFlow = remember {
+            JobManager.status
+                .map<JobStatus, JobStatus?> { status ->
+                    when (status) {
+                        is JobStatus.Succeeded, is JobStatus.Failed, is JobStatus.Cancelled -> status
+                        else -> null
+                    }
+                }
+                .distinctUntilChanged()
+        }
+        val terminalStatus by terminalFlow.collectAsStateWithLifecycle(initialValue = null)
         val snackbarHostState = remember { SnackbarHostState() }
 
         var showSettings by remember { mutableStateOf(false) }
@@ -202,108 +207,36 @@ fun MkvAppRoot(viewModel: AppViewModel) {
                     label = "workbenchScreen",
                 ) { screen ->
                     when (screen) {
-                        AppDestination.Home -> HomeScreen(
-                            engine = engine,
-                            recents = recents,
-                            themeMode = themeMode,
-                            runningJob = jobStatus as? JobStatus.Running,
-                            onCycleTheme = viewModel::cycleTheme,
-                            onRefreshEngine = viewModel::refreshEngine,
+                        AppDestination.Home -> HomeRoute(
+                            viewModel = viewModel,
                             onOpenSettings = { showSettings = true },
-                            onNavigate = viewModel::navigate,
-                            onOpenRecent = viewModel::openRecent,
-                            onRemoveRecent = viewModel::removeRecent,
                             onInspectFile = { runCatching { pickInspect.launch(arrayOf("*/*")) } },
-                            onCancelJob = JobManager::cancel,
                         )
-                        AppDestination.Mux -> MuxScreen(
-                            state = muxState,
-                            engine = engine,
-                            destinationUri = destinationUri,
-                            destinationLabel = destinationLabel,
-                            runningJob = jobStatus as? JobStatus.Running,
-                            onSetTab = viewModel::setMuxTab,
+                        AppDestination.Mux -> MuxRoute(
+                            viewModel = viewModel,
                             onAddSources = { runCatching { pickMuxSources.launch(arrayOf("*/*")) } },
-                            onRemoveSource = viewModel::removeMuxSource,
-                            onUpdateDraft = viewModel::updateMuxDraft,
-                            onUpdateTrack = viewModel::updateTrack,
-                            onSetAllTracks = viewModel::setAllTracks,
                             onAddChapter = { runCatching { pickMuxChapter.launch(arrayOf("*/*")) } },
-                            onRemoveChapter = viewModel::removeMuxChapter,
                             onAddTags = { runCatching { pickMuxTags.launch(arrayOf("*/*")) } },
-                            onRemoveTags = viewModel::removeMuxTags,
                             onAddAttachments = { runCatching { pickMuxAttachments.launch(arrayOf("*/*")) } },
-                            onRemoveAttachment = viewModel::removeMuxAttachment,
                             onChooseDestination = chooseDestination,
-                            onStart = {
-                                askNotifications()
-                                viewModel.startMux()
-                            },
-                            onCancelJob = JobManager::cancel,
-                            onClearWorkspace = viewModel::clearMuxWorkspace,
-                            onCopyCommand = { viewModel.notify("Command copied to clipboard.") },
+                            onAskNotifications = { askNotifications() },
                         )
-                        AppDestination.Inspect -> InspectScreen(
-                            state = inspectState,
-                            engine = engine,
+                        AppDestination.Inspect -> InspectRoute(
+                            viewModel = viewModel,
+                            context = context,
                             onPickFile = { runCatching { pickInspect.launch(arrayOf("*/*")) } },
-                            onSetTab = viewModel::setInspectTab,
-                            onToExtract = viewModel::inspectToExtract,
-                            onToEdit = viewModel::inspectToEdit,
-                            onCopyJson = {
-                                inspectState.info?.rawJson?.let { copyToClipboard(context, "MKV JSON", it) }
-                                viewModel.notify("Identification JSON copied.")
-                            },
-                            onCopyTree = {
-                                inspectState.tree?.let { copyToClipboard(context, "mkvinfo tree", it) }
-                                viewModel.notify("mkvinfo element tree copied.")
-                            },
                         )
-                        AppDestination.Extract -> ExtractScreen(
-                            state = extractState,
-                            engine = engine,
-                            plan = viewModel.currentExtractPlan(),
-                            previewCommand = viewModel.previewExtractCommand(),
-                            destinationUri = destinationUri,
-                            destinationLabel = destinationLabel,
-                            runningJob = jobStatus as? JobStatus.Running,
+                        AppDestination.Extract -> ExtractRoute(
+                            viewModel = viewModel,
                             onPickFile = { runCatching { pickExtract.launch(arrayOf("*/*")) } },
-                            onToggleTrack = viewModel::toggleExtractTrack,
-                            onToggleTimestamps = viewModel::toggleExtractTimestamps,
-                            onToggleAttachment = viewModel::toggleExtractAttachment,
-                            onSetChapters = viewModel::setExtractChapters,
-                            onSetTags = viewModel::setExtractTags,
                             onChooseDestination = chooseDestination,
-                            onStart = {
-                                askNotifications()
-                                viewModel.startExtract()
-                            },
-                            onCancelJob = JobManager::cancel,
-                            onCopyCommand = { viewModel.notify("Command copied to clipboard.") },
+                            onAskNotifications = { askNotifications() },
                         )
-                        AppDestination.Edit -> EditScreen(
-                            state = editState,
-                            engine = engine,
-                            previewCommand = viewModel.previewEditCommand(),
-                            destinationName = viewModel.editDestinationName(),
-                            destinationUri = destinationUri,
-                            destinationLabel = destinationLabel,
-                            runningJob = jobStatus as? JobStatus.Running,
+                        AppDestination.Edit -> EditRoute(
+                            viewModel = viewModel,
                             onPickFile = { runCatching { pickEdit.launch(arrayOf("*/*")) } },
-                            onSetTab = viewModel::setEditTab,
-                            onSetExtraArgs = viewModel::setEditExtraArgs,
-                            onUpdateDraft = viewModel::updateEditDraft,
-                            onUpdateTrack = viewModel::updateEditTrack,
-                            onUpdateChapter = viewModel::updateChapter,
-                            onAddChapter = viewModel::addChapter,
-                            onRemoveChapter = viewModel::removeChapter,
                             onChooseDestination = chooseDestination,
-                            onStart = {
-                                askNotifications()
-                                viewModel.startEdit()
-                            },
-                            onCancelJob = JobManager::cancel,
-                            onCopyCommand = { viewModel.notify("Command copied to clipboard.") },
+                            onAskNotifications = { askNotifications() },
                         )
                     }
                 }
@@ -325,19 +258,11 @@ fun MkvAppRoot(viewModel: AppViewModel) {
         }
 
         if (showSettings) {
-            SettingsSheet(
-                engine = engine,
-                stress = stress,
-                logRecorder = logRecorder,
-                themeMode = themeMode,
-                destinationSet = !destinationUri.isNullOrBlank(),
+            SettingsRoute(
+                viewModel = viewModel,
+                destinationUri = destinationUri,
                 destinationLabel = destinationLabel,
                 onDismiss = { showSettings = false },
-                onSetTheme = viewModel::setTheme,
-                onRefreshEngine = viewModel::refreshEngine,
-                onRunStressTest = viewModel::runStressTest,
-                onStartLogRecording = viewModel::startLogRecording,
-                onStopLogRecording = viewModel::stopLogRecording,
                 onSaveLogTxt = {
                     val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
                     runCatching { saveLogTxt.launch("mkvtoolnix-log-$stamp.txt") }
@@ -353,25 +278,231 @@ fun MkvAppRoot(viewModel: AppViewModel) {
             )
         }
 
-        val terminal: JobStatus? = jobStatus
-        if (terminal is JobStatus.Succeeded || terminal is JobStatus.Failed || terminal is JobStatus.Cancelled) {
-            val terminalId = when (terminal) {
-                is JobStatus.Succeeded -> terminal.id
-                is JobStatus.Failed -> terminal.id
-                is JobStatus.Cancelled -> terminal.id
-                else -> null
-            }
-            if (terminalId != null && terminalId != dismissedJobId) {
-                JobResultDialog(
-                    status = terminal,
-                    onDismiss = {
-                        dismissedJobId = terminalId
-                        JobManager.clearFinished()
-                    },
-                )
-            }
+        val terminal: JobStatus? = terminalStatus
+        val terminalId = when (terminal) {
+            is JobStatus.Succeeded -> terminal.id
+            is JobStatus.Failed -> terminal.id
+            is JobStatus.Cancelled -> terminal.id
+            else -> null
+        }
+        if (terminal != null && terminalId != null && terminalId != dismissedJobId) {
+            JobResultDialog(
+                status = terminal,
+                onDismiss = {
+                    dismissedJobId = terminalId
+                    JobManager.clearFinished()
+                },
+            )
         }
     }
+}
+
+@Composable
+private fun HomeRoute(
+    viewModel: AppViewModel,
+    onOpenSettings: () -> Unit,
+    onInspectFile: () -> Unit,
+) {
+    val engine by viewModel.engine.collectAsStateWithLifecycle()
+    val recents by viewModel.recents.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val jobStatus by JobManager.status.collectAsStateWithLifecycle()
+    HomeScreen(
+        engine = engine,
+        recents = recents,
+        themeMode = themeMode,
+        runningJob = jobStatus as? JobStatus.Running,
+        onCycleTheme = viewModel::cycleTheme,
+        onRefreshEngine = viewModel::refreshEngine,
+        onOpenSettings = onOpenSettings,
+        onNavigate = viewModel::navigate,
+        onOpenRecent = viewModel::openRecent,
+        onRemoveRecent = viewModel::removeRecent,
+        onInspectFile = onInspectFile,
+        onCancelJob = JobManager::cancel,
+    )
+}
+
+@Composable
+private fun MuxRoute(
+    viewModel: AppViewModel,
+    onAddSources: () -> Unit,
+    onAddChapter: () -> Unit,
+    onAddTags: () -> Unit,
+    onAddAttachments: () -> Unit,
+    onChooseDestination: () -> Unit,
+    onAskNotifications: () -> Unit,
+) {
+    val muxState by viewModel.mux.collectAsStateWithLifecycle()
+    val engine by viewModel.engine.collectAsStateWithLifecycle()
+    val destinationUri by viewModel.destinationUri.collectAsStateWithLifecycle()
+    val destinationLabel by viewModel.destinationLabel.collectAsStateWithLifecycle()
+    val jobStatus by JobManager.status.collectAsStateWithLifecycle()
+    MuxScreen(
+        state = muxState,
+        engine = engine,
+        destinationUri = destinationUri,
+        destinationLabel = destinationLabel,
+        runningJob = jobStatus as? JobStatus.Running,
+        onSetTab = viewModel::setMuxTab,
+        onAddSources = onAddSources,
+        onRemoveSource = viewModel::removeMuxSource,
+        onUpdateDraft = viewModel::updateMuxDraft,
+        onUpdateTrack = viewModel::updateTrack,
+        onSetAllTracks = viewModel::setAllTracks,
+        onAddChapter = onAddChapter,
+        onRemoveChapter = viewModel::removeMuxChapter,
+        onAddTags = onAddTags,
+        onRemoveTags = viewModel::removeMuxTags,
+        onAddAttachments = onAddAttachments,
+        onRemoveAttachment = viewModel::removeMuxAttachment,
+        onChooseDestination = onChooseDestination,
+        onStart = {
+            onAskNotifications()
+            viewModel.startMux()
+        },
+        onCancelJob = JobManager::cancel,
+        onClearWorkspace = viewModel::clearMuxWorkspace,
+        onCopyCommand = { viewModel.notify("Command copied to clipboard.") },
+    )
+}
+
+@Composable
+private fun InspectRoute(
+    viewModel: AppViewModel,
+    context: Context,
+    onPickFile: () -> Unit,
+) {
+    val inspectState by viewModel.inspect.collectAsStateWithLifecycle()
+    val engine by viewModel.engine.collectAsStateWithLifecycle()
+    InspectScreen(
+        state = inspectState,
+        engine = engine,
+        onPickFile = onPickFile,
+        onSetTab = viewModel::setInspectTab,
+        onToExtract = viewModel::inspectToExtract,
+        onToEdit = viewModel::inspectToEdit,
+        onCopyJson = {
+            inspectState.info?.rawJson?.let { copyToClipboard(context, "MKV JSON", it) }
+            viewModel.notify("Identification JSON copied.")
+        },
+        onCopyTree = {
+            inspectState.tree?.let { copyToClipboard(context, "mkvinfo tree", it) }
+            viewModel.notify("mkvinfo element tree copied.")
+        },
+    )
+}
+
+@Composable
+private fun ExtractRoute(
+    viewModel: AppViewModel,
+    onPickFile: () -> Unit,
+    onChooseDestination: () -> Unit,
+    onAskNotifications: () -> Unit,
+) {
+    val extractState by viewModel.extract.collectAsStateWithLifecycle()
+    val engine by viewModel.engine.collectAsStateWithLifecycle()
+    val destinationUri by viewModel.destinationUri.collectAsStateWithLifecycle()
+    val destinationLabel by viewModel.destinationLabel.collectAsStateWithLifecycle()
+    val jobStatus by JobManager.status.collectAsStateWithLifecycle()
+    val plan = remember(extractState) { viewModel.currentExtractPlan() }
+    val previewCommand = remember(extractState, destinationLabel) { viewModel.previewExtractCommand() }
+    ExtractScreen(
+        state = extractState,
+        engine = engine,
+        plan = plan,
+        previewCommand = previewCommand,
+        destinationUri = destinationUri,
+        destinationLabel = destinationLabel,
+        runningJob = jobStatus as? JobStatus.Running,
+        onPickFile = onPickFile,
+        onToggleTrack = viewModel::toggleExtractTrack,
+        onSetAllTracks = viewModel::setAllExtractTracks,
+        onToggleTimestamps = viewModel::toggleExtractTimestamps,
+        onToggleAttachment = viewModel::toggleExtractAttachment,
+        onSetChapters = viewModel::setExtractChapters,
+        onSetTags = viewModel::setExtractTags,
+        onChooseDestination = onChooseDestination,
+        onStart = {
+            onAskNotifications()
+            viewModel.startExtract()
+        },
+        onCancelJob = JobManager::cancel,
+        onCopyCommand = { viewModel.notify("Command copied to clipboard.") },
+    )
+}
+
+@Composable
+private fun EditRoute(
+    viewModel: AppViewModel,
+    onPickFile: () -> Unit,
+    onChooseDestination: () -> Unit,
+    onAskNotifications: () -> Unit,
+) {
+    val editState by viewModel.edit.collectAsStateWithLifecycle()
+    val engine by viewModel.engine.collectAsStateWithLifecycle()
+    val destinationUri by viewModel.destinationUri.collectAsStateWithLifecycle()
+    val destinationLabel by viewModel.destinationLabel.collectAsStateWithLifecycle()
+    val jobStatus by JobManager.status.collectAsStateWithLifecycle()
+    val previewCommand = remember(editState) { viewModel.previewEditCommand() }
+    val destinationName = remember(editState.draft) { viewModel.editDestinationName() }
+    EditScreen(
+        state = editState,
+        engine = engine,
+        previewCommand = previewCommand,
+        destinationName = destinationName,
+        destinationUri = destinationUri,
+        destinationLabel = destinationLabel,
+        runningJob = jobStatus as? JobStatus.Running,
+        onPickFile = onPickFile,
+        onSetTab = viewModel::setEditTab,
+        onSetExtraArgs = viewModel::setEditExtraArgs,
+        onUpdateDraft = viewModel::updateEditDraft,
+        onUpdateTrack = viewModel::updateEditTrack,
+        onUpdateChapter = viewModel::updateChapter,
+        onAddChapter = viewModel::addChapter,
+        onRemoveChapter = viewModel::removeChapter,
+        onChooseDestination = onChooseDestination,
+        onStart = {
+            onAskNotifications()
+            viewModel.startEdit()
+        },
+        onCancelJob = JobManager::cancel,
+        onCopyCommand = { viewModel.notify("Command copied to clipboard.") },
+    )
+}
+
+@Composable
+private fun SettingsRoute(
+    viewModel: AppViewModel,
+    destinationUri: String?,
+    destinationLabel: String,
+    onDismiss: () -> Unit,
+    onSaveLogTxt: () -> Unit,
+    onChooseDestination: () -> Unit,
+    onClearStaging: () -> Unit,
+) {
+    val engine by viewModel.engine.collectAsStateWithLifecycle()
+    val stress by viewModel.stress.collectAsStateWithLifecycle()
+    val logRecorder by viewModel.logRecorder.collectAsStateWithLifecycle()
+    val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    SettingsSheet(
+        engine = engine,
+        stress = stress,
+        logRecorder = logRecorder,
+        themeMode = themeMode,
+        destinationSet = !destinationUri.isNullOrBlank(),
+        destinationLabel = destinationLabel,
+        onDismiss = onDismiss,
+        onSetTheme = viewModel::setTheme,
+        onRefreshEngine = viewModel::refreshEngine,
+        onRunStressTest = viewModel::runStressTest,
+        onStartLogRecording = viewModel::startLogRecording,
+        onStopLogRecording = viewModel::stopLogRecording,
+        onSaveLogTxt = onSaveLogTxt,
+        onChooseDestination = onChooseDestination,
+        onClearStaging = onClearStaging,
+    )
 }
 
 private fun copyToClipboard(context: Context, label: String, text: String) {
