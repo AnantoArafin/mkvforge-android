@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.8 — Fix MKV detection for Extract and Edit
+
+- Fixed a bug where a real Matroska (`.mkv`) file loaded fine in Inspect, but Extract and Edit said it was not a Matroska file.
+  - The bundled `mkvmerge` 104 writes a newer JSON layout. In that layout the container type is a number (17 = Matroska) and the name is in a separate field. The app now reads both the number and the name.
+  - The app also still reads the older text format.
+- The file title now shows again in Inspect. The newer JSON layout stores it in a different field.
+- Container details now show the readable name (for example "Matroska") instead of a number.
+
 ## v1.0.7 — Clear AI and unofficial notice
 
 - Added a clear notice in the app: this is **not** the official MKVToolNix app and it is **not** connected to the MKVToolNix project.

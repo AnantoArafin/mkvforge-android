@@ -132,12 +132,28 @@ object IdentificationParser {
         val root = JSONObject(jsonText)
         val container = root.optJSONObject("container") ?: JSONObject()
         val props = container.optJSONObject("properties") ?: JSONObject()
-        val containerType = props.optString("container_type").ifBlank { "Unknown container" }
-        val recognized = container.optJSONArray("recognize").stringList()
+        // Newer mkvmerge JSON (schema v20) sends container_type as a number (17 = Matroska)
+        // and puts the readable name in container.type. Older output used a text container_type.
+        val rawContainerType = props.opt("container_type")
+        val containerTypeNumber = when (rawContainerType) {
+            is Number -> rawContainerType.toInt()
+            is String -> rawContainerType.toIntOrNull()
+            else -> null
+        }
+        val containerTypeText = when (rawContainerType) {
+            null, JSONObject.NULL, is Number -> ""
+            else -> rawContainerType.toString().trim()
+        }
+        val typeName = container.optString("type").trim()
+        val containerType = typeName.ifBlank { containerTypeText }
+            .ifBlank { containerTypeName(containerTypeNumber).orEmpty() }
+            .ifBlank { "Unknown container" }
+        val recognized = container.optJSONArray("recognize").stringList() + container.optJSONArray("recognized").stringList()
         val supported = container.optJSONArray("supported").stringList()
-        val lower = containerType.lowercase()
+        val lower = "$typeName $containerTypeText".lowercase()
         val isWebm = lower.contains("webm")
         val isMatroska = isWebm || lower.contains("matroska") ||
+            containerTypeNumber == 17 ||
             recognized.any { it.equals("matroska", true) || it.equals("webm", true) } ||
             supported.any { it.equals("matroska", true) || it.equals("webm", true) }
 
@@ -212,7 +228,8 @@ object IdentificationParser {
             isWebm = isWebm,
             durationMs = durationNs?.let { maxOf(0L, it / 1_000_000L) },
             sizeBytes = size,
-            title = props.optString("segment_title").takeIf { it.isNotBlank() },
+            title = props.optString("title").takeIf { it.isNotBlank() }
+                ?: props.optString("segment_title").takeIf { it.isNotBlank() },
             muxingApp = props.optString("muxing_application").takeIf { it.isNotBlank() },
             writingApp = props.optString("writing_application").takeIf { it.isNotBlank() },
             dateUtc = props.optString("date_utc").takeIf { it.isNotBlank() },
@@ -231,6 +248,11 @@ object IdentificationParser {
         val end = output.lastIndexOf('}')
         if (start < 0 || end <= start) return null
         return output.substring(start, end + 1)
+    }
+
+    private fun containerTypeName(number: Int?): String? = when (number) {
+        17 -> "Matroska"
+        else -> null
     }
 
     private fun normalizeType(raw: String): String = when (raw.lowercase()) {
