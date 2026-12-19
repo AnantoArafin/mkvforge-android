@@ -65,6 +65,7 @@ See [`RELEASE_CHECKLIST.md`](RELEASE_CHECKLIST.md).
 
 - Only arm64-v8a devices are supported.
 - Version 1.0.10 changed the app ID to `org.mkvforge.mobile`. It installs as a new app and does not update version 1.0.9.
+- Version 1.0.11 is the first release signed with the project release key. Older APKs used the Android debug key, so uninstall the old app before you install 1.0.11.
 
 ## License and source
 
@@ -103,7 +104,7 @@ apksigner verify --print-certs MKVForge-arm64-v8a-vX.Y.Z.apk
 The signing certificate SHA-256 fingerprint must be:
 
 ```
-<SHA256 fingerprint: set after first release>
+DB:F4:3B:8C:38:10:B7:51:4E:42:AC:B5:4F:23:38:15:15:07:AA:CD:5B:E7:A3:16:C8:68:DB:A2:A2:0F:94:C6
 ```
 
 A different fingerprint means the APK did not come from this pipeline. Do not install it. The same value is in the release notes and in the job summary of the Actions run.

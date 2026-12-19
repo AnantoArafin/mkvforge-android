@@ -128,7 +128,7 @@ sha256sum -c SHA256SUMS
 The certificate SHA-256 must match the value in the README and in the release notes:
 
 ```
-<SHA256 fingerprint: set after first release>
+DB:F4:3B:8C:38:10:B7:51:4E:42:AC:B5:4F:23:38:15:15:07:AA:CD:5B:E7:A3:16:C8:68:DB:A2:A2:0F:94:C6
 ```
 
 ## No warranty
