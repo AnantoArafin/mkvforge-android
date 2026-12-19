@@ -194,6 +194,7 @@ fun MkvAppRoot(viewModel: AppViewModel) {
                             themeMode = themeMode,
                             runningJob = jobStatus as? JobStatus.Running,
                             onCycleTheme = viewModel::cycleTheme,
+                            onRefreshEngine = viewModel::refreshEngine,
                             onOpenSettings = { showSettings = true },
                             onNavigate = viewModel::navigate,
                             onOpenRecent = viewModel::openRecent,

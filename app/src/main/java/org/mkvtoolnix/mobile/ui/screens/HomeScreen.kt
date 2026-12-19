@@ -79,6 +79,7 @@ fun HomeScreen(
     themeMode: ThemeMode,
     runningJob: JobStatus.Running?,
     onCycleTheme: () -> Unit,
+    onRefreshEngine: () -> Unit,
     onOpenSettings: () -> Unit,
     onNavigate: (AppDestination) -> Unit,
     onOpenRecent: (RecentFile) -> Unit,
@@ -137,7 +138,7 @@ fun HomeScreen(
         }
 
         item {
-            EngineStrip(engine = engine)
+            EngineStrip(engine = engine, onRefreshEngine = onRefreshEngine)
         }
 
         item {
@@ -338,7 +339,7 @@ private fun HeroCard(onNewMux: () -> Unit, onInspect: () -> Unit) {
 }
 
 @Composable
-private fun EngineStrip(engine: EngineStatus) {
+private fun EngineStrip(engine: EngineStatus, onRefreshEngine: () -> Unit) {
     val ready = engine.ready
     val dotColor = when {
         ready -> MaterialTheme.colorScheme.primary
@@ -347,6 +348,7 @@ private fun EngineStrip(engine: EngineStatus) {
     }
     val version = engine.tools.values.firstOrNull()?.let { Regex("v?([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)").find(it)?.groupValues?.get(1) }
     Surface(
+        onClick = onRefreshEngine,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
@@ -381,7 +383,7 @@ private fun EngineStrip(engine: EngineStatus) {
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = if (ready) 2 else 4,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

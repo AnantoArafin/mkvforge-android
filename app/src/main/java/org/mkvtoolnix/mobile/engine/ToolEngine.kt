@@ -48,7 +48,8 @@ object ToolEngine {
             throw EngineException("The native $tool engine is not available on this device (${Build.SUPPORTED_ABIS.joinToString()}).")
         }
         // On newer Android versions exec() of app-owned files can be blocked. Running the ELF
-        // through the system dynamic linker avoids that restriction and still honors $ORIGIN.
+        // through the system dynamic linker avoids that restriction. The bundled libraries use
+        // the run path ${ORIGIN} so the linker finds them in the same folder as each tool.
         val command = if (viaLinker && linkerAvailable()) {
             listOf(LINKER, exe.absolutePath) + args.drop(1)
         } else {
