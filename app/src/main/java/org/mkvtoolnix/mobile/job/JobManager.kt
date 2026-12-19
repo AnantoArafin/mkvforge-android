@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.mkvtoolnix.mobile.engine.CommandBuilder
 import org.mkvtoolnix.mobile.engine.ToolEngine
+import org.mkvtoolnix.mobile.log.AppLog
 import java.io.File
 import java.util.UUID
 
@@ -103,6 +104,7 @@ object JobManager {
 
     fun start(request: JobRequest): Boolean {
         if (isRunning) return false
+        AppLog.log("Job", "Start ${request.kind.label}: ${request.title.ifBlank { "-" }} (tool=${request.tool})")
         val id = UUID.randomUUID().toString()
         cancelRequested = false
         _status.value = JobStatus.Running(
@@ -165,12 +167,14 @@ object JobManager {
                 else -> listOf(request.tool) + args
             }
 
+            AppLog.log("Job", "Command: ${command.joinToString(" ")}")
             updateRunning(id, detail = "Starting ${request.tool}…")
             val process = ToolEngine.openProcess(command)
             activeProcess = process
 
             var percent = -1
             ToolEngine.consumeOutput(process) { rawLine ->
+                AppLog.log("Job", "out: $rawLine")
                 synchronized(log) {
                     if (log.size < 500) log += rawLine
                 }
@@ -187,6 +191,7 @@ object JobManager {
             }
             val exit = process.waitFor()
             activeProcess = null
+            AppLog.log("Job", "Exit code: $exit (cancelled=$cancelRequested)")
 
             if (cancelRequested) {
                 cleanup(tempDir)
@@ -200,7 +205,9 @@ object JobManager {
                         ?: log.lastOrNull { it.isNotBlank() }
                 } ?: "The native tool exited with code $exit."
                 cleanup(tempDir)
-                _status.value = JobStatus.Failed(id, request.kind, title, cleanLogLine(message), tail)
+                val cleanMessage = cleanLogLine(message)
+                AppLog.log("Job", "Failed: $cleanMessage\n$tail")
+                _status.value = JobStatus.Failed(id, request.kind, title, cleanMessage, tail)
                 return
             }
 
@@ -259,6 +266,7 @@ object JobManager {
             }
 
             cleanup(tempDir)
+            AppLog.log("Job", "Saved ${saved.size} file(s): ${saved.joinToString()}")
             val missing = if (request.copyPlan.isNotEmpty()) request.copyPlan.size - items.size else 0
             val elapsed = System.currentTimeMillis() - started
             val message = buildString {
@@ -274,6 +282,7 @@ object JobManager {
             activeProcess = null
             cleanup(tempDir)
             val tail = synchronized(log) { log.takeLast(14).joinToString("\n") }
+            AppLog.log("Job", "Exception: ${e.message}\n$tail")
             _status.value = JobStatus.Failed(
                 id, request.kind, title,
                 e.message ?: "The job failed.",

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -122,6 +123,7 @@ fun MkvAppRoot(viewModel: AppViewModel) {
         val extractState by viewModel.extract.collectAsStateWithLifecycle()
         val editState by viewModel.edit.collectAsStateWithLifecycle()
         val stress by viewModel.stress.collectAsStateWithLifecycle()
+        val logRecorder by viewModel.logRecorder.collectAsStateWithLifecycle()
         val recents by viewModel.recents.collectAsStateWithLifecycle()
         val destinationUri by viewModel.destinationUri.collectAsStateWithLifecycle()
         val destinationLabel by viewModel.destinationLabel.collectAsStateWithLifecycle()
@@ -171,6 +173,16 @@ fun MkvAppRoot(viewModel: AppViewModel) {
             }
         }
         val chooseDestination: () -> Unit = { runCatching { pickDestination.launch(null) } }
+        val saveLogTxt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
+            if (uri != null) {
+                val ok = runCatching {
+                    context.contentResolver.openOutputStream(uri, "w")?.use { output ->
+                        output.write(viewModel.exportLogText().toByteArray(Charsets.UTF_8))
+                    } ?: error("Cannot open the selected file.")
+                }.isSuccess
+                viewModel.notify(if (ok) "Log saved as TXT file." else "Could not save the log file.")
+            }
+        }
 
         LaunchedEffect(Unit) {
             viewModel.messages.collect { message ->
@@ -316,6 +328,7 @@ fun MkvAppRoot(viewModel: AppViewModel) {
             SettingsSheet(
                 engine = engine,
                 stress = stress,
+                logRecorder = logRecorder,
                 themeMode = themeMode,
                 destinationSet = !destinationUri.isNullOrBlank(),
                 destinationLabel = destinationLabel,
@@ -323,6 +336,12 @@ fun MkvAppRoot(viewModel: AppViewModel) {
                 onSetTheme = viewModel::setTheme,
                 onRefreshEngine = viewModel::refreshEngine,
                 onRunStressTest = viewModel::runStressTest,
+                onStartLogRecording = viewModel::startLogRecording,
+                onStopLogRecording = viewModel::stopLogRecording,
+                onSaveLogTxt = {
+                    val stamp = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US).format(java.util.Date())
+                    runCatching { saveLogTxt.launch("mkvtoolnix-log-$stamp.txt") }
+                },
                 onChooseDestination = {
                     showSettings = false
                     chooseDestination()
@@ -414,6 +433,7 @@ private fun BottomBar(
 private fun SettingsSheet(
     engine: EngineStatus,
     stress: StressUiState,
+    logRecorder: LogRecorderUiState,
     themeMode: ThemeMode,
     destinationSet: Boolean,
     destinationLabel: String,
@@ -421,6 +441,9 @@ private fun SettingsSheet(
     onSetTheme: (ThemeMode) -> Unit,
     onRefreshEngine: () -> Unit,
     onRunStressTest: () -> Unit,
+    onStartLogRecording: () -> Unit,
+    onStopLogRecording: () -> Unit,
+    onSaveLogTxt: () -> Unit,
     onChooseDestination: () -> Unit,
     onClearStaging: () -> Unit,
 ) {
@@ -462,6 +485,13 @@ private fun SettingsSheet(
             }
 
             EngineSection(engine = engine, stress = stress, onRefreshEngine = onRefreshEngine, onRunStressTest = onRunStressTest)
+
+            BugLogSection(
+                log = logRecorder,
+                onStart = onStartLogRecording,
+                onStop = onStopLogRecording,
+                onSaveTxt = onSaveLogTxt,
+            )
 
             DestinationRow(
                 label = if (destinationSet) "Output folder · $destinationLabel" else "Choose output folder",
@@ -579,6 +609,68 @@ private fun EngineSection(
                     copied = true
                 }) {
                     Text(if (copied) "Stress result copied" else "Copy stress result")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BugLogSection(
+    log: LogRecorderUiState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onSaveTxt: () -> Unit,
+) {
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Bug report log", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                "Records app activity for 60 seconds. Start a recording, repeat the problem, then copy the log text or save it as a .txt file.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (log.recording) {
+                Text(
+                    "Recording… ${log.secondsLeft} s left · ${log.lineCount} lines",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                TextButton(onClick = onStop) { Text("Stop recording now") }
+            } else {
+                TextButton(onClick = onStart) {
+                    Text(if (log.finished) "Start a new 60-second recording" else "Start 60-second recording")
+                }
+            }
+            if (log.finished && log.text.isNotBlank()) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = log.text,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .heightIn(max = 180.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
+                    )
+                }
+                val context = LocalContext.current
+                var copied by remember { mutableStateOf(false) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("MKVToolNix log", log.text))
+                        copied = true
+                    }) {
+                        Text(if (copied) "Log text copied" else "Copy log text")
+                    }
+                    TextButton(onClick = onSaveTxt) { Text("Save as TXT file") }
                 }
             }
         }

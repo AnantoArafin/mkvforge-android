@@ -2,6 +2,7 @@ package org.mkvtoolnix.mobile.engine
 
 import android.content.Context
 import android.os.Build
+import org.mkvtoolnix.mobile.log.AppLog
 import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
@@ -68,6 +69,7 @@ object ToolEngine {
         env["QT_QPA_PLATFORM"] = "offscreen"
         env["LC_ALL"] = "C"
         env["LANG"] = "C"
+        AppLog.log("ToolEngine", "exec: ${command.joinToString(" ")}")
         return builder.start()
     }
 
@@ -119,12 +121,15 @@ object ToolEngine {
             CommandBuilder.MKVEXTRACT,
             CommandBuilder.MKVPROPEDIT,
         )
+        AppLog.log("Engine", "Probe started. ABI: ${Build.SUPPORTED_ABIS.joinToString()}")
         if (!hasAnyTool) {
+            val noToolsMessage = "The native engine is built for 64-bit ARM (arm64-v8a). This device reports $abi. Native library folder: ${nativeDir.absolutePath} (${nativeDir.list()?.size ?: 0} files)."
+            AppLog.log("Engine", "Probe result: no tools. $noToolsMessage")
             return EngineStatus(
                 checked = true,
                 ready = false,
                 abi = abi,
-                message = "The native engine is built for 64-bit ARM (arm64-v8a). This device reports $abi. Native library folder: ${nativeDir.absolutePath} (${nativeDir.list()?.size ?: 0} files).",
+                message = noToolsMessage,
             )
         }
         val canUseLinker = linkerAvailable()
@@ -170,6 +175,7 @@ object ToolEngine {
             append(".")
             failures.firstOrNull()?.let { append(" First error — ").append(it).append(".") }
         }
+        AppLog.log("Engine", "Probe result: ready=$ready tools=${tools.size}/${names.size}" + (message?.let { " message=$it" } ?: ""))
         return EngineStatus(
             checked = true,
             ready = ready,
@@ -186,9 +192,11 @@ object ToolEngine {
         timeoutSeconds: Long = 120,
         viaLinker: Boolean = shouldUseLinker(),
     ): ProcessResult {
+        val startedAt = System.currentTimeMillis()
         val process = try {
             startProcess(args, viaLinker)
         } catch (e: Exception) {
+            AppLog.log("ToolEngine", "start failed (${args.firstOrNull()}): ${e.message}")
             return ProcessResult(-1, e.message ?: "Could not start process")
         }
         val output = StringBuilder()
@@ -201,10 +209,18 @@ object ToolEngine {
         if (!finished) {
             process.destroy()
             readerThread.join(1000)
+            AppLog.log("ToolEngine", "${args.firstOrNull()}: timed out after ${timeoutSeconds}s")
             return ProcessResult(-2, "The command timed out after $timeoutSeconds seconds.")
         }
         readerThread.join(3000)
-        return ProcessResult(process.exitValue(), synchronized(output) { output.toString() }.trim())
+        val text = synchronized(output) { output.toString() }.trim()
+        val exit = process.exitValue()
+        AppLog.log(
+            "ToolEngine",
+            "${args.firstOrNull()} exit=$exit in ${System.currentTimeMillis() - startedAt} ms (args: ${args.drop(1).joinToString(" ")})",
+        )
+        if (text.isNotEmpty()) AppLog.logOutput("ToolEngine", "output:\n$text")
+        return ProcessResult(exit, text)
     }
 
     /**

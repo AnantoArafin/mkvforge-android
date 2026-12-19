@@ -6,6 +6,8 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,6 +21,7 @@ import org.mkvtoolnix.mobile.engine.CommandBuilder
 import org.mkvtoolnix.mobile.engine.EngineStatus
 import org.mkvtoolnix.mobile.engine.EngineStressTest
 import org.mkvtoolnix.mobile.engine.Identification
+import org.mkvtoolnix.mobile.engine.Inspection
 import org.mkvtoolnix.mobile.engine.StressReport
 import org.mkvtoolnix.mobile.engine.ToolEngine
 import org.mkvtoolnix.mobile.job.CopyItem
@@ -37,6 +40,7 @@ import org.mkvtoolnix.mobile.model.SplitMode
 import org.mkvtoolnix.mobile.model.ThemeMode
 import org.mkvtoolnix.mobile.model.TrackDraft
 import org.mkvtoolnix.mobile.model.TrackEditDraft
+import org.mkvtoolnix.mobile.log.AppLog
 import org.mkvtoolnix.mobile.model.buildChaptersXml
 import org.mkvtoolnix.mobile.model.buildTrackDrafts
 import org.mkvtoolnix.mobile.model.sanitizeFileName
@@ -78,6 +82,14 @@ data class StressUiState(
     val running: Boolean = false,
     val progress: String = "",
     val report: StressReport? = null,
+)
+
+data class LogRecorderUiState(
+    val recording: Boolean = false,
+    val secondsLeft: Int = 0,
+    val lineCount: Int = 0,
+    val text: String = "",
+    val finished: Boolean = false,
 )
 
 data class EditUiState(
@@ -127,6 +139,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _stress = MutableStateFlow(StressUiState())
     val stress: StateFlow<StressUiState> = _stress.asStateFlow()
 
+    private val _logRecorder = MutableStateFlow(LogRecorderUiState())
+    val logRecorder: StateFlow<LogRecorderUiState> = _logRecorder.asStateFlow()
+    private var logJob: Job? = null
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages = _messages.asSharedFlow()
 
@@ -145,6 +161,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun notify(text: String) {
+        AppLog.log("UI", text)
         _messages.tryEmit(text)
     }
 
@@ -173,11 +190,60 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             _stress.value = StressUiState(running = false, report = report)
+            AppLog.log("Stress", report.asText())
             notify(
                 if (report.ok) "Stress test passed: ${report.launches} launches."
                 else "Stress test failed. Open Settings to read the result."
             )
         }
+    }
+
+    // ---------------------------------------------------------------------------------------
+    // Bug report log recorder
+    // ---------------------------------------------------------------------------------------
+
+    fun startLogRecording() {
+        if (_logRecorder.value.recording) return
+        AppLog.startRecording(getApplication())
+        _logRecorder.value = LogRecorderUiState(
+            recording = true,
+            secondsLeft = AppLog.RECORD_SECONDS,
+            lineCount = AppLog.lineCount(),
+        )
+        logJob?.cancel()
+        logJob = viewModelScope.launch {
+            while (AppLog.isRecording()) {
+                delay(250)
+                _logRecorder.update {
+                    it.copy(secondsLeft = AppLog.secondsLeft(), lineCount = AppLog.lineCount())
+                }
+            }
+            finishLogRecording()
+        }
+    }
+
+    fun stopLogRecording() {
+        if (!AppLog.isRecording()) return
+        AppLog.stopRecording()
+        logJob?.cancel()
+        logJob = null
+        finishLogRecording()
+    }
+
+    fun exportLogText(): String = AppLog.exportText()
+
+    private fun finishLogRecording() {
+        AppLog.stopRecording()
+        val lines = AppLog.lineCount()
+        val text = AppLog.exportText()
+        _logRecorder.value = LogRecorderUiState(
+            recording = false,
+            secondsLeft = 0,
+            lineCount = lines,
+            text = text,
+            finished = true,
+        )
+        notify("Log recording finished: $lines lines.")
     }
 
     private fun ensureEngine(): EngineStatus {
@@ -242,7 +308,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         _destination.value = AppDestination.Inspect
-        inspectExisting(recent.path, recent.name, recent.sizeBytes, action = "Inspected")
+        _inspect.value = InspectUiState(loading = true, loadingName = recent.name, localPath = recent.path, sourceName = recent.name)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val engine = ensureEngine()
+                if (!engine.ready) throw IllegalStateException(engine.message ?: "The native engine is not ready.")
+                loadSharedFile(recent.path, recent.name, recent.sizeBytes, action = "Inspected")
+            } catch (e: Exception) {
+                AppLog.log("Import", "Open recent failed for ${recent.name}: ${e.message}")
+                _inspect.value = InspectUiState(
+                    error = e.message ?: "Could not inspect this file.",
+                    localPath = recent.path,
+                    sourceName = recent.name,
+                )
+            }
+        }
     }
 
     fun removeRecent(recent: RecentFile) {
@@ -494,33 +574,61 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val engine = ensureEngine()
                 if (!engine.ready) throw IllegalStateException(engine.message ?: "The native engine is not ready.")
                 val staged = stager.stage(uri)
-                inspectExisting(staged.path, staged.name, staged.sizeBytes, action = "Inspected")
+                AppLog.log("Import", "Staged ${staged.name} from the Inspect tab")
+                loadSharedFile(staged.path, staged.name, staged.sizeBytes, action = "Inspected")
             } catch (e: Exception) {
+                AppLog.log("Import", "Inspect import failed: ${e.message}")
                 _inspect.value = InspectUiState(error = e.message ?: "Could not inspect this file.")
             }
         }
     }
 
-    private fun inspectExisting(path: String, name: String, size: Long, action: String) {
-        _inspect.value = InspectUiState(loading = true, loadingName = name, localPath = path, sourceName = name)
-        try {
-            val engine = ensureEngine()
-            if (!engine.ready) throw IllegalStateException(engine.message ?: "The native engine is not ready.")
-            val result = ToolEngine.inspect(path, name, size)
-            _inspect.value = InspectUiState(
-                loading = false,
-                info = result.info,
-                tree = result.tree,
-                treeError = result.treeError,
-                localPath = path,
+    /**
+     * Loads one file and fills Inspect, Extract and Edit from the same inspection result, so the
+     * user does not need to import the file again on each tab.
+     */
+    private fun loadSharedFile(path: String, name: String, size: Long, action: String) {
+        val result: Inspection = ToolEngine.inspect(path, name, size)
+        val info = result.info
+        _inspect.value = InspectUiState(
+            loading = false,
+            info = info,
+            tree = result.tree,
+            treeError = result.treeError,
+            localPath = path,
+            sourceName = name,
+        )
+        if (info.isMatroska) {
+            _extract.value = ExtractUiState(
+                info = info,
+                sourcePath = path,
+                sourceName = name,
+                selectedTrackIds = info.tracks.map { it.id }.toSet(),
+                selectedTimestampIds = emptySet(),
+                selectedAttachmentIds = info.attachments.map { it.id }.toSet(),
+                wantChapters = info.chapters.isNotEmpty(),
+                wantTags = info.tracks.isNotEmpty() || info.attachments.isNotEmpty(),
+            )
+            _edit.value = EditUiState(
+                draft = EditDraft.from(path, name, info),
+                tab = 0,
+                extraArgs = "",
+            )
+        } else {
+            _extract.value = ExtractUiState(
+                error = "This is not a Matroska or WebM file (${info.containerType}). Choose an .mkv, .webm, .mka, .mks or .mk3d file.",
+                sourcePath = path,
                 sourceName = name,
             )
-            if (result.info.tracks.isNotEmpty() || result.info.containerType != "Unknown container") {
-                addRecentInternal(result.info, path, size, action)
-            }
-        } catch (e: Exception) {
-            _inspect.value = InspectUiState(error = e.message ?: "Could not inspect this file.", localPath = path, sourceName = name)
+            _edit.value = EditUiState(error = "Header editing needs a Matroska or WebM file (${info.containerType}).")
         }
+        if (info.tracks.isNotEmpty() || info.containerType != "Unknown container") {
+            addRecentInternal(info, path, size, action)
+        }
+        AppLog.log(
+            "Import",
+            "Loaded $name (${size} bytes) container=${info.containerType} tracks=${info.tracks.size} attachments=${info.attachments.size} path=$path",
+        )
     }
 
     fun setInspectTab(index: Int) {
@@ -579,26 +687,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val engine = ensureEngine()
                 if (!engine.ready) throw IllegalStateException(engine.message ?: "The native engine is not ready.")
                 val staged = stager.stage(uri)
-                val info = ToolEngine.identify(staged.path, staged.name, staged.sizeBytes)
-                if (!info.isMatroska) {
-                    _extract.value = ExtractUiState(
-                        error = "This is not a Matroska or WebM file (${info.containerType}). Choose an .mkv, .webm, .mka, .mks or .mk3d file.",
-                        sourcePath = staged.path,
-                        sourceName = staged.name,
-                    )
-                    return@launch
-                }
-                _extract.value = ExtractUiState(
-                    info = info,
-                    sourcePath = staged.path,
-                    sourceName = staged.name,
-                    selectedTrackIds = info.tracks.map { it.id }.toSet(),
-                    selectedAttachmentIds = info.attachments.map { it.id }.toSet(),
-                    wantChapters = info.chapters.isNotEmpty(),
-                    wantTags = info.tracks.isNotEmpty() || info.attachments.isNotEmpty(),
-                )
-                addRecentInternal(info, staged.path, staged.sizeBytes, "Opened for extraction")
+                AppLog.log("Import", "Staged ${staged.name} from the Extract tab")
+                loadSharedFile(staged.path, staged.name, staged.sizeBytes, action = "Opened for extraction")
             } catch (e: Exception) {
+                AppLog.log("Import", "Extract import failed: ${e.message}")
                 _extract.value = ExtractUiState(error = e.message ?: "Could not analyse this file.")
             }
         }
@@ -696,18 +788,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val engine = ensureEngine()
                 if (!engine.ready) throw IllegalStateException(engine.message ?: "The native engine is not ready.")
                 val staged = stager.stage(uri)
-                val info = ToolEngine.identify(staged.path, staged.name, staged.sizeBytes)
-                if (!info.isMatroska) {
-                    _edit.value = EditUiState(error = "Header editing needs a Matroska or WebM file (${info.containerType}).")
-                    return@launch
-                }
-                _edit.value = EditUiState(
-                    draft = EditDraft.from(staged.path, staged.name, info),
-                    tab = 0,
-                    extraArgs = "",
-                )
-                addRecentInternal(info, staged.path, staged.sizeBytes, "Opened in editor")
+                AppLog.log("Import", "Staged ${staged.name} from the Edit tab")
+                loadSharedFile(staged.path, staged.name, staged.sizeBytes, action = "Opened in editor")
             } catch (e: Exception) {
+                AppLog.log("Import", "Edit import failed: ${e.message}")
                 _edit.value = EditUiState(error = e.message ?: "Could not analyse this file.")
             }
         }

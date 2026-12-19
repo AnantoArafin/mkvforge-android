@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.5 — Bug report log and one import for all tabs
+
+- Added an in-app **Bug report log** recorder in Settings.
+  - Tap **Start 60-second recording** to record app activity for one minute.
+  - The log includes device details, tool commands, native tool output, job results, imports and messages.
+  - You can stop the recording early.
+  - After the recording, tap **Copy log text** to copy the log as text, or **Save as TXT file** to save it as a `.txt` file.
+- One file import now fills **Inspect**, **Extract** and **Edit** together. After you import a file in one of these tabs, the other two tabs are ready to use it. You do not need to import it again.
+
 ## v1.0.4 — Stress test for the native engine
 
 - Added a **Run stress test** button in Settings under Native engine. It runs on the phone and checks:
