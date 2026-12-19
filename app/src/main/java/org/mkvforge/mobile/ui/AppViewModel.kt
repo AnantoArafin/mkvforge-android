@@ -172,6 +172,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val coreUpdate: StateFlow<CoreUpdateUiState> = _coreUpdate.asStateFlow()
     private var coreUpdateJob: Job? = null
 
+    private val _notificationPromptNeeded = MutableStateFlow(!prefs.notificationPromptShown)
+    val notificationPromptNeeded: StateFlow<Boolean> = _notificationPromptNeeded.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages = _messages.asSharedFlow()
 
@@ -190,6 +193,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun navigate(target: AppDestination) {
         _destination.value = target
+    }
+
+    /** Called after the first-launch notification prompt is answered, so it never shows again. */
+    fun finishNotificationPrompt() {
+        prefs.notificationPromptShown = true
+        _notificationPromptNeeded.value = false
     }
 
     fun notify(text: String) {

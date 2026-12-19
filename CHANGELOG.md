@@ -11,6 +11,7 @@
 - Added `scripts/make-source-bundle.sh`, which builds `MKVForge-source-<tag>.tar.gz` with the app source, the upstream MKVToolNix source, the pinned Termux recipes and a manifest with SHA-256 values.
 - Added `.github/workflows/release.yml`. A `v*` tag now builds, signs, checks and publishes the APK, the source bundle and `SHA256SUMS`. The workflow has two jobs: an unsigned build job with no secrets, and a signing job that has the `release` environment secrets but does not check out the repository. A tag with a `-` in it becomes a pre-release.
 - Gradle never signs a release build. `:app:assembleRelease` always writes an unsigned APK and reads no keystore and no environment variable, so local and CI builds never need a secret.
+- The app now asks for notification permission on the first launch, with a short explanation and an **Allow** or **Not now** choice. The question is not asked again. Android 12 and older need no permission, so the app skips it there.
 - Added `RELEASE_CHECKLIST.md` and `RELEASES_CLEANUP.md`.
 
 ## v1.0.10 — New project name and clear license notices

@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -153,11 +154,23 @@ fun MkvAppRoot(viewModel: AppViewModel) {
         var showSettings by remember { mutableStateOf(false) }
         var dismissedJobId by remember { mutableStateOf<String?>(null) }
 
-        val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+        val notificationsGranted = remember {
+            Build.VERSION.SDK_INT < 33 ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        }
+        val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            viewModel.finishNotificationPrompt()
+        }
         fun askNotifications() {
             if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
             }
+        }
+
+        // Ask once on the first launch. Older Android versions already allow notifications.
+        val needsNotificationPrompt by viewModel.notificationPromptNeeded.collectAsStateWithLifecycle()
+        LaunchedEffect(needsNotificationPrompt) {
+            if (needsNotificationPrompt && notificationsGranted) viewModel.finishNotificationPrompt()
         }
 
         val pickInspect = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -209,6 +222,25 @@ fun MkvAppRoot(viewModel: AppViewModel) {
                 snackbarHostState.currentSnackbarData?.dismiss()
                 snackbarHostState.showSnackbar(message)
             }
+        }
+
+        if (needsNotificationPrompt && !notificationsGranted) {
+            AlertDialog(
+                onDismissRequest = { viewModel.finishNotificationPrompt() },
+                title = { Text("Allow notifications") },
+                text = {
+                    Text(
+                        "MKV Forge shows one notification while a mux, extract or edit job runs, and when the job ends. " +
+                            "This keeps the work running when you leave the app. You can change it later in Android settings.",
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = { askNotifications() }) { Text("Allow") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { viewModel.finishNotificationPrompt() }) { Text("Not now") }
+                },
+            )
         }
 
         AppBackground {

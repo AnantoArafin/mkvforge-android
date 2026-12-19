@@ -34,6 +34,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_LAST_CORE_NOTIFIED, null)
         set(value) = prefs.edit().putString(KEY_LAST_CORE_NOTIFIED, value).apply()
 
+    var notificationPromptShown: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFICATION_PROMPT, false)
+        set(value) = prefs.edit().putBoolean(KEY_NOTIFICATION_PROMPT, value).apply()
+
     fun setDestination(uri: String, label: String) {
         prefs.edit().putString(KEY_TREE_URI, uri).putString(KEY_TREE_LABEL, label).apply()
     }
@@ -99,6 +103,7 @@ class AppPreferences(context: Context) {
         private const val KEY_RECENTS = "recent_files"
         private const val KEY_DEVELOPER_MODE = "developer_mode"
         private const val KEY_LAST_CORE_NOTIFIED = "last_core_notified_version"
+        private const val KEY_NOTIFICATION_PROMPT = "notification_prompt_shown"
         private const val MAX_RECENTS = 8
     }
 }
