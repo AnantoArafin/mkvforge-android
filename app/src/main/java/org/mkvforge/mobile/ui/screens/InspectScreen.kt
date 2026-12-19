@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
@@ -70,6 +71,7 @@ import org.mkvforge.mobile.ui.components.PillTabs
 import org.mkvforge.mobile.ui.components.ScreenHeader
 import org.mkvforge.mobile.ui.components.ScreenHorizontalPadding
 import org.mkvforge.mobile.ui.components.SectionHeader
+import org.mkvforge.mobile.ui.components.SoftIconButton
 import org.mkvforge.mobile.ui.components.StatTile
 import org.mkvforge.mobile.ui.components.TrackKindBadge
 import org.mkvforge.mobile.ui.components.WorkbenchCard
@@ -87,6 +89,7 @@ fun InspectScreen(
     state: InspectUiState,
     engine: EngineStatus,
     onPickFile: () -> Unit,
+    onOpenSettings: () -> Unit,
     onSetTab: (Int) -> Unit,
     onToExtract: () -> Unit,
     onToEdit: () -> Unit,
@@ -99,11 +102,14 @@ fun InspectScreen(
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         item {
-            Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding, vertical = 8.dp)) {
+            Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding).padding(top = 16.dp, bottom = 8.dp)) {
                 ScreenHeader(
                     title = "Inspect",
                     subtitle = "See what is inside any Matroska, WebM or media file.",
                     eyebrow = "File inspector",
+                    actions = {
+                        SoftIconButton(Icons.Rounded.Settings, "Settings and engine check", onOpenSettings)
+                    },
                 )
                 Spacer(Modifier.height(14.dp))
                 FilledTonalButton(onClick = onPickFile, shape = RoundedCornerShape(18.dp), modifier = Modifier.height(48.dp)) {

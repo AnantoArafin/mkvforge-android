@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Checkbox
@@ -112,6 +113,7 @@ fun MuxScreen(
     destinationUri: String?,
     destinationLabel: String,
     runningJob: JobStatus.Running?,
+    onOpenSettings: () -> Unit,
     onSetTab: (Int) -> Unit,
     onAddSources: () -> Unit,
     onRemoveSource: (String) -> Unit,
@@ -145,6 +147,7 @@ fun MuxScreen(
                         if (draft.sources.isNotEmpty() || draft.attachments.isNotEmpty()) {
                             SoftIconButton(Icons.Rounded.DeleteSweep, "Clear mux workspace", onClearWorkspace)
                         }
+                        SoftIconButton(Icons.Rounded.Settings, "Settings and engine check", onOpenSettings)
                     },
                 )
                 Spacer(Modifier.height(14.dp))

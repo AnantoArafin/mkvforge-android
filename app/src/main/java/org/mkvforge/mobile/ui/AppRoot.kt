@@ -69,6 +69,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -91,6 +92,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -154,24 +158,30 @@ fun MkvAppRoot(viewModel: AppViewModel) {
         var showSettings by remember { mutableStateOf(false) }
         var dismissedJobId by remember { mutableStateOf<String?>(null) }
 
-        val notificationsGranted = remember {
-            Build.VERSION.SDK_INT < 33 ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        // Read the permission again every time the app comes back, so a change made
+        // in Android settings shows in the UI at once.
+        var notificationsGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
+        val lifecycleOwner = LocalLifecycleOwner.current
+        DisposableEffect(lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) notificationsGranted = hasNotificationPermission(context)
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
         val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            notificationsGranted = hasNotificationPermission(context)
             viewModel.finishNotificationPrompt()
         }
         fun askNotifications() {
-            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission(context)) {
                 runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
             }
         }
 
-        // Ask once on the first launch. Older Android versions already allow notifications.
+        // The one-time prompt. The "shown" flag is saved only when the user answers it,
+        // so nothing can hide the dialog before the user has seen it.
         val needsNotificationPrompt by viewModel.notificationPromptNeeded.collectAsStateWithLifecycle()
-        LaunchedEffect(needsNotificationPrompt) {
-            if (needsNotificationPrompt && notificationsGranted) viewModel.finishNotificationPrompt()
-        }
 
         val pickInspect = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
             if (uri != null) viewModel.inspectUri(uri)
@@ -224,7 +234,7 @@ fun MkvAppRoot(viewModel: AppViewModel) {
             }
         }
 
-        if (needsNotificationPrompt && !notificationsGranted) {
+        if (needsNotificationPrompt) {
             AlertDialog(
                 onDismissRequest = { viewModel.finishNotificationPrompt() },
                 title = { Text("Allow notifications") },
@@ -235,7 +245,15 @@ fun MkvAppRoot(viewModel: AppViewModel) {
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = { askNotifications() }) { Text("Allow") }
+                    TextButton(
+                        onClick = {
+                            if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission(context)) {
+                                askNotifications()
+                            } else {
+                                viewModel.finishNotificationPrompt()
+                            }
+                        },
+                    ) { Text("Allow") }
                 },
                 dismissButton = {
                     TextButton(onClick = { viewModel.finishNotificationPrompt() }) { Text("Not now") }
@@ -261,6 +279,7 @@ fun MkvAppRoot(viewModel: AppViewModel) {
                         )
                         AppDestination.Mux -> MuxRoute(
                             viewModel = viewModel,
+                            onOpenSettings = { showSettings = true },
                             onAddSources = { runCatching { pickMuxSources.launch(arrayOf("*/*")) } },
                             onAddChapter = { runCatching { pickMuxChapter.launch(arrayOf("*/*")) } },
                             onAddTags = { runCatching { pickMuxTags.launch(arrayOf("*/*")) } },
@@ -272,16 +291,19 @@ fun MkvAppRoot(viewModel: AppViewModel) {
                             viewModel = viewModel,
                             context = context,
                             onPickFile = { runCatching { pickInspect.launch(arrayOf("*/*")) } },
+                            onOpenSettings = { showSettings = true },
                         )
                         AppDestination.Extract -> ExtractRoute(
                             viewModel = viewModel,
                             onPickFile = { runCatching { pickExtract.launch(arrayOf("*/*")) } },
+                            onOpenSettings = { showSettings = true },
                             onChooseDestination = chooseDestination,
                             onAskNotifications = { askNotifications() },
                         )
                         AppDestination.Edit -> EditRoute(
                             viewModel = viewModel,
                             onPickFile = { runCatching { pickEdit.launch(arrayOf("*/*")) } },
+                            onOpenSettings = { showSettings = true },
                             onChooseDestination = chooseDestination,
                             onAskNotifications = { askNotifications() },
                         )
@@ -307,6 +329,7 @@ fun MkvAppRoot(viewModel: AppViewModel) {
         if (showSettings) {
             SettingsRoute(
                 viewModel = viewModel,
+                notificationsAllowed = notificationsGranted,
                 destinationUri = destinationUri,
                 destinationLabel = destinationLabel,
                 onDismiss = { showSettings = false },
@@ -374,6 +397,7 @@ private fun HomeRoute(
 @Composable
 private fun MuxRoute(
     viewModel: AppViewModel,
+    onOpenSettings: () -> Unit,
     onAddSources: () -> Unit,
     onAddChapter: () -> Unit,
     onAddTags: () -> Unit,
@@ -389,6 +413,7 @@ private fun MuxRoute(
     MuxScreen(
         state = muxState,
         engine = engine,
+        onOpenSettings = onOpenSettings,
         destinationUri = destinationUri,
         destinationLabel = destinationLabel,
         runningJob = jobStatus as? JobStatus.Running,
@@ -420,6 +445,7 @@ private fun InspectRoute(
     viewModel: AppViewModel,
     context: Context,
     onPickFile: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val inspectState by viewModel.inspect.collectAsStateWithLifecycle()
     val engine by viewModel.engine.collectAsStateWithLifecycle()
@@ -427,6 +453,7 @@ private fun InspectRoute(
         state = inspectState,
         engine = engine,
         onPickFile = onPickFile,
+        onOpenSettings = onOpenSettings,
         onSetTab = viewModel::setInspectTab,
         onToExtract = viewModel::inspectToExtract,
         onToEdit = viewModel::inspectToEdit,
@@ -447,6 +474,7 @@ private fun ExtractRoute(
     onPickFile: () -> Unit,
     onChooseDestination: () -> Unit,
     onAskNotifications: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val extractState by viewModel.extract.collectAsStateWithLifecycle()
     val engine by viewModel.engine.collectAsStateWithLifecycle()
@@ -464,6 +492,7 @@ private fun ExtractRoute(
         destinationLabel = destinationLabel,
         runningJob = jobStatus as? JobStatus.Running,
         onPickFile = onPickFile,
+        onOpenSettings = onOpenSettings,
         onToggleTrack = viewModel::toggleExtractTrack,
         onSetAllTracks = viewModel::setAllExtractTracks,
         onToggleTimestamps = viewModel::toggleExtractTimestamps,
@@ -486,6 +515,7 @@ private fun EditRoute(
     onPickFile: () -> Unit,
     onChooseDestination: () -> Unit,
     onAskNotifications: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val editState by viewModel.edit.collectAsStateWithLifecycle()
     val engine by viewModel.engine.collectAsStateWithLifecycle()
@@ -503,6 +533,7 @@ private fun EditRoute(
         destinationLabel = destinationLabel,
         runningJob = jobStatus as? JobStatus.Running,
         onPickFile = onPickFile,
+        onOpenSettings = onOpenSettings,
         onSetTab = viewModel::setEditTab,
         onSetExtraArgs = viewModel::setEditExtraArgs,
         onUpdateDraft = viewModel::updateEditDraft,
@@ -523,6 +554,7 @@ private fun EditRoute(
 @Composable
 private fun SettingsRoute(
     viewModel: AppViewModel,
+    notificationsAllowed: Boolean,
     destinationUri: String?,
     destinationLabel: String,
     onDismiss: () -> Unit,
@@ -539,6 +571,7 @@ private fun SettingsRoute(
     val coreUpdate by viewModel.coreUpdate.collectAsStateWithLifecycle()
     SettingsSheet(
         engine = engine,
+        notificationsAllowed = notificationsAllowed,
         stress = stress,
         logRecorder = logRecorder,
         themeMode = themeMode,
@@ -562,6 +595,10 @@ private fun SettingsRoute(
         onClearStaging = onClearStaging,
     )
 }
+
+private fun hasNotificationPermission(context: Context): Boolean =
+    Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
 private fun copyToClipboard(context: Context, label: String, text: String) {
     val clipboard = context.getSystemService(ClipboardManager::class.java)
@@ -621,6 +658,7 @@ private fun BottomBar(
 @Composable
 private fun SettingsSheet(
     engine: EngineStatus,
+    notificationsAllowed: Boolean,
     stress: StressUiState,
     logRecorder: LogRecorderUiState,
     themeMode: ThemeMode,
@@ -685,6 +723,7 @@ private fun SettingsSheet(
             if (developerMode) {
                 DeveloperSection(
                     coreUpdate = coreUpdate,
+                    notificationsAllowed = notificationsAllowed,
                     onCheckCoreUpdates = onCheckCoreUpdates,
                     onSendTestNotification = onSendTestNotification,
                     onDisableDeveloperMode = onDisableDeveloperMode,
@@ -972,14 +1011,13 @@ private fun LicensesDialog(onClose: () -> Unit) {
 @Composable
 private fun DeveloperSection(
     coreUpdate: CoreUpdateUiState,
+    notificationsAllowed: Boolean,
     onCheckCoreUpdates: () -> Unit,
     onSendTestNotification: () -> Unit,
     onDisableDeveloperMode: () -> Unit,
     onAskNotifications: () -> Unit,
 ) {
     val context = LocalContext.current
-    val notificationsAllowed = Build.VERSION.SDK_INT < 33 ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     WorkbenchCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

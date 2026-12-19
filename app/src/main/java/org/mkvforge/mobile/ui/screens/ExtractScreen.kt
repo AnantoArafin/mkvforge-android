@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,6 +71,7 @@ import org.mkvforge.mobile.ui.components.PrimaryActionButton
 import org.mkvforge.mobile.ui.components.ScreenHeader
 import org.mkvforge.mobile.ui.components.ScreenHorizontalPadding
 import org.mkvforge.mobile.ui.components.SectionHeader
+import org.mkvforge.mobile.ui.components.SoftIconButton
 import org.mkvforge.mobile.ui.components.TrackKindBadge
 import org.mkvforge.mobile.ui.components.WorkbenchCard
 
@@ -83,6 +85,7 @@ fun ExtractScreen(
     destinationLabel: String,
     runningJob: JobStatus.Running?,
     onPickFile: () -> Unit,
+    onOpenSettings: () -> Unit,
     onToggleTrack: (Int) -> Unit,
     onSetAllTracks: (Boolean) -> Unit,
     onToggleTimestamps: (Int) -> Unit,
@@ -99,7 +102,7 @@ fun ExtractScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 8.dp, bottom = 198.dp),
+            contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 16.dp, bottom = 198.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
@@ -107,6 +110,9 @@ fun ExtractScreen(
                     title = "Extract",
                     subtitle = "Pull tracks, attachments, chapters and tags out of an MKV. No quality is lost.",
                     eyebrow = "Lossless demuxer",
+                    actions = {
+                        SoftIconButton(Icons.Rounded.Settings, "Settings and engine check", onOpenSettings)
+                    },
                 )
                 Spacer(Modifier.height(12.dp))
                 FilledTonalButton(onClick = onPickFile, shape = RoundedCornerShape(18.dp), modifier = Modifier.height(48.dp)) {

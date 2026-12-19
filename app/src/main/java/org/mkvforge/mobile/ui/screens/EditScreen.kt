@@ -38,6 +38,7 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,6 +86,7 @@ import org.mkvforge.mobile.ui.components.PrimaryActionButton
 import org.mkvforge.mobile.ui.components.ScreenHeader
 import org.mkvforge.mobile.ui.components.ScreenHorizontalPadding
 import org.mkvforge.mobile.ui.components.SectionHeader
+import org.mkvforge.mobile.ui.components.SoftIconButton
 import org.mkvforge.mobile.ui.components.TrackKindBadge
 import org.mkvforge.mobile.ui.components.WorkbenchCard
 import org.mkvforge.mobile.ui.screens.FlagPill
@@ -101,6 +103,7 @@ fun EditScreen(
     destinationLabel: String,
     runningJob: JobStatus.Running?,
     onPickFile: () -> Unit,
+    onOpenSettings: () -> Unit,
     onSetTab: (Int) -> Unit,
     onSetExtraArgs: (String) -> Unit,
     onUpdateDraft: ((EditDraft) -> EditDraft) -> Unit,
@@ -118,11 +121,14 @@ fun EditScreen(
     val jobRunning = runningJob != null
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)) {
+            Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding).padding(top = 16.dp)) {
                 ScreenHeader(
                     title = "Edit",
                     subtitle = "Change the title, track names and flags, or rebuild the chapter list.",
                     eyebrow = "Header & chapters",
+                    actions = {
+                        SoftIconButton(Icons.Rounded.Settings, "Settings and engine check", onOpenSettings)
+                    },
                 )
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
