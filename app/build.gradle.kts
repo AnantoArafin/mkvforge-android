@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 AnantoArafin
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -8,8 +11,22 @@ val licenseAssetsDir = layout.buildDirectory.dir("generated/licenseAssets")
 val copyLicenseAssets = tasks.register<Copy>("copyLicenseAssets") {
     from(rootProject.file("LICENSE"))
     from(rootProject.file("NOTICE.md"))
+    from(rootProject.file("LICENSES")) {
+        into("licenses")
+    }
     into(licenseAssetsDir)
 }
+
+// Release signing comes from environment variables only. The keystore is never
+// stored in the repository. Without these variables the release APK is unsigned.
+val releaseStoreFile = System.getenv("MKVFORGE_STORE_FILE")
+val releaseStorePassword = System.getenv("MKVFORGE_STORE_PASSWORD")
+val releaseKeyAlias = System.getenv("MKVFORGE_KEY_ALIAS")
+val releaseKeyPassword = System.getenv("MKVFORGE_KEY_PASSWORD")
+val hasReleaseSigning = !releaseStoreFile.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank()
 
 android {
     namespace = "org.mkvforge.mobile"
@@ -29,10 +46,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+                storeType = "pkcs12"
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.findByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
@@ -61,6 +94,8 @@ android {
 
     packaging {
         jniLibs {
+            // The bundled tools load their libraries from the extracted folder,
+            // so legacy (extracted) packaging must stay on.
             useLegacyPackaging = true
             pickFirsts += "**/*.so"
         }
@@ -80,6 +115,16 @@ android {
 }
 
 tasks.named("preBuild").configure { dependsOn(copyLicenseAssets) }
+
+tasks.matching { it.name == "assembleRelease" }.configureEach {
+    doFirst {
+        if (hasReleaseSigning) {
+            logger.lifecycle("Release signing: PKCS12 key from MKVFORGE_* environment variables (v1, v2 and v3 signatures).")
+        } else {
+            logger.lifecycle("Release signing is off: MKVFORGE_STORE_FILE, MKVFORGE_STORE_PASSWORD, MKVFORGE_KEY_ALIAS or MKVFORGE_KEY_PASSWORD is missing. The release APK will be UNSIGNED. The debug key is never used for a release build.")
+        }
+    }
+}
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.12.01")
