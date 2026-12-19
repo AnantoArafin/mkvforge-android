@@ -14,3 +14,13 @@ local.properties
 .kotlin/
 release/*.apk
 gh_token.txt
+
+# Signing material and tokens must never be committed.
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+keystore.properties
+release/**/*.apk
+!release/.gitkeep

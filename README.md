@@ -18,7 +18,7 @@ The name MKVToolNix appears in this project only to name the upstream tools that
 
 ## How it works
 
-- The native tools come from the Termux `mkvtoolnix` 104.0 aarch64 package. They are bundled in `app/src/main/jniLibs/arm64-v8a/` as `lib*.so` files with RUNPATH set to `$ORIGIN`. Versioned library names such as `libQt6Core.so.6` were rewritten to plain `.so` names so Android extracts and loads them.
+- The native tools come from the Termux `mkvtoolnix` 104.0 aarch64 package. They are bundled in `app/src/main/jniLibs/arm64-v8a/` as `lib*.so` files with RUNPATH set to `${ORIGIN}`. Versioned library names such as `libQt6Core.so.6` were rewritten to plain `.so` names so Android extracts and loads them.
 - Android Storage Access Framework content is copied to app-private staging storage because the native tools need real file paths. Outputs go to a temp folder and are copied to the user-selected destination tree.
 - One job runs at a time in a foreground `JobService`; the UI observes the job state.
 - The app is arm64-v8a only and needs Android 9 (API 28) or newer.
@@ -39,6 +39,27 @@ Run the JVM unit tests with:
 ./gradlew :app:testDebugUnitTest
 ```
 
+### Release build
+
+A release build is signed only when these environment variables are set:
+
+| Variable | Meaning |
+| --- | --- |
+| `MKVFORGE_STORE_FILE` | path to the PKCS12 keystore |
+| `MKVFORGE_STORE_PASSWORD` | keystore password (also used as the key password) |
+| `MKVFORGE_KEY_ALIAS` | key alias |
+| `MKVFORGE_KEY_PASSWORD` | key password |
+
+```bash
+MKVFORGE_STORE_FILE=/path/release.p12 \
+MKVFORGE_STORE_PASSWORD=... \
+MKVFORGE_KEY_ALIAS=mkvforge \
+MKVFORGE_KEY_PASSWORD=... \
+./gradlew :app:assembleRelease
+```
+
+Without those variables the task writes an **unsigned** APK to `app/build/outputs/apk/release/app-release-unsigned.apk`. It never falls back to the debug key.
+
 ## Build setup
 
 - Gradle 8.13, Android Gradle Plugin 8.13.2, Kotlin 2.2.21
@@ -47,17 +68,49 @@ Run the JVM unit tests with:
 
 ## Known limits
 
-- The native tools have not been run on a real ARM64 Android device in this workspace. Use Home → Check engine after installing to confirm all four tools start.
-- Builds only the debug variant so far.
 - Only arm64-v8a devices are supported.
-- Version 1.0.10 changes the app ID to `org.mkvforge.mobile`. It installs as a new app and does not update version 1.0.9.
+- Version 1.0.10 changed the app ID to `org.mkvforge.mobile`. It installs as a new app and does not update version 1.0.9.
 
 ## License and source
 
-MKV Forge is free software under the **GNU General Public License, version 2 or later**. The full text is in [`LICENSE`](LICENSE). Copyright (C) 2026 AnantoArafin.
+MKV Forge is free software under the **GNU General Public License, version 2 or later** (`SPDX-License-Identifier: GPL-2.0-or-later`). The full text is in [`LICENSE`](LICENSE). Copyright (C) 2026 AnantoArafin.
 
-The app bundles the MKVToolNix command line tools and libraries from the Termux Android packages. Those files keep their own licenses, mostly the GNU GPL v2 or later and the GNU LGPL. [`NOTICE.md`](NOTICE.md) lists each component, its license and where to get its source.
+The app bundles the MKVToolNix command line tools and their libraries. Each file keeps its own license. [`NOTICE.md`](NOTICE.md) lists every one of them with its exact version, license, upstream source and the Termux build recipe. [`LICENSES/`](LICENSES) holds the full text of each license, and the app shows them under **Settings → About → Licenses**.
 
-The complete source code is in this repository. The upstream source for the bundled MKVToolNix tools is at <https://codeberg.org/mbunkus/mkvtoolnix>. Because the app ships those binaries, the source is offered here, on the same site as the app downloads.
+The combined APK includes components under LGPL-3.0 and Apache-2.0 and is therefore distributed under GPL-3.0-or-later terms. The app source code stays GPL-2.0-or-later.
+
+### Source code offer
+
+Every release publishes `MKVForge-source-vX.Y.Z.tar.gz` next to the APK. It holds the app source at the release tag, the upstream MKVToolNix 104.0 source, the pinned Termux build recipes and a `MANIFEST.txt` with the SHA-256 of every file. As a written offer, valid for at least three years from each release date, you can also ask for this source bundle in the repository's GitHub Issues.
+
+### Replacing LGPL libraries
+
+The LGPL libraries ship as separate `.so` files in `app/src/main/jniLibs/arm64-v8a/`. You can replace any of them with your own build, keep the plain file name and the `${ORIGIN}` RUNPATH, rebuild the APK, sign it with your own key and install it. The app does not restrict this. See [`NOTICE.md`](NOTICE.md) for the steps.
+
+## Privacy
+
+MKV Forge has no analytics, no ads and no tracking, and it collects no personal data. It uses the internet for two things only:
+
+1. In Developer mode, the core update check reads the public MKVToolNix tag list from the Codeberg API.
+2. The About section loads the project owner's GitHub profile picture.
+
+Both requests send nothing about you or your files. Mux, inspect, extract and edit work fully offline.
+
+## Verify releases
+
+Releases are built and signed by GitHub Actions from a `v*` tag. Each release page has the APK, `MKVForge-source-vX.Y.Z.tar.gz` and `SHA256SUMS`.
+
+```bash
+sha256sum -c SHA256SUMS
+apksigner verify --print-certs MKVForge-arm64-v8a-vX.Y.Z.apk
+```
+
+The signing certificate SHA-256 fingerprint must be:
+
+```
+<SHA256 fingerprint: set after first release>
+```
+
+A different fingerprint means the APK did not come from this pipeline. Do not install it. The same value is in the release notes and in the job summary of the Actions run.
 
 If you redistribute the app or its APK, you must also give the recipients the source code and the license notices, as the GPL requires.

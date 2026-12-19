@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — license compliance and a signed release pipeline
+
+- Every source file now carries an `SPDX-License-Identifier: GPL-2.0-or-later` header and the copyright line.
+- Added `LICENSES/` with the full text of every license used by the app and the bundled libraries: GPL-2.0, GPL-3.0, LGPL-2.1, LGPL-3.0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, BSL-1.0, MIT, Zlib, Unicode-3.0 and the LLVM exception.
+- The app now shows each license text under **Settings → About → Licenses**.
+- `NOTICE.md` now lists all 30 bundled native files with their exact Termux package, version, license and upstream source. It also states that the combined APK is distributed under GPL-3.0-or-later terms.
+- Added the source code offer and the steps to replace an LGPL library.
+- Added a privacy statement to the README and to the About section: no analytics, no tracking, and only two network requests (the core update check and the owner profile picture).
+- Added `scripts/make-source-bundle.sh`, which builds `MKVForge-source-<tag>.tar.gz` with the app source, the upstream MKVToolNix source, the pinned Termux recipes and a manifest with SHA-256 values.
+- Added `.github/workflows/release.yml`. A `v*` tag now builds, signs, checks and publishes the APK, the source bundle and `SHA256SUMS`. The signing key is read only from the `release` environment secrets.
+- Release builds are signed from `MKVFORGE_*` environment variables, with v1, v2 and v3 signatures. Without them the APK is left unsigned and the debug key is never used.
+- Added `RELEASE_CHECKLIST.md` and `RELEASES_CLEANUP.md`.
+
 ## v1.0.10 — New project name and clear license notices
 
 - Renamed the project and the app to **MKV Forge**. The old name used the MKVToolNix name, which belongs to the upstream project.
