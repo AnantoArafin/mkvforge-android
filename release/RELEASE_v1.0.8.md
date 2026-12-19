@@ -1,4 +1,6 @@
-# MKVToolNix for Android v1.0.8
+# MKV Forge (old name: MKVToolNix for Android) v1.0.8
+
+> **Old release, old name.** This version was published as "MKVToolNix for Android". That name was wrong: the app is independent and is not the official MKVToolNix app. The app is now called **MKV Forge**. Newer versions have the app ID `org.mkvforge.mobile` and install as a new app. The latest release is at https://github.com/AnantoArafin/mkvforge-android/releases/latest
 
 Fixes a bug where an MKV file loaded fine in Inspect, but Extract and Edit said it was not a Matroska file.
 

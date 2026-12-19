@@ -1,4 +1,6 @@
-# MKVToolNix for Android v1.0.6
+# MKV Forge (old name: MKVToolNix for Android) v1.0.6
+
+> **Old release, old name.** This version was published as "MKVToolNix for Android". That name was wrong: the app is independent and is not the official MKVToolNix app. The app is now called **MKV Forge**. Newer versions have the app ID `org.mkvforge.mobile` and install as a new app. The latest release is at https://github.com/AnantoArafin/mkvforge-android/releases/latest
 
 Smoothness and speed pass. This release makes the app faster and lighter on memory, so it runs smoother on older phones. All tools and features stay the same.
 
