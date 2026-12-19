@@ -14,6 +14,7 @@ The pipeline has two jobs:
 
 ## Before the tag
 
+0. **One time, and again when the Termux commit or a library version changes:** run `python3 -I scripts/pin-library-sources.py` on a computer with open network access (for example Termux with `pkg install python git`). It writes `scripts/library-sources.txt`. Commit that file. The source bundle step fails without it, so no release can ship without the library sources.
 1. Update `CHANGELOG.md`. Add a section `## vX.Y.Z — short title` with the
    changes. The workflow copies this section into the release notes.
 2. Bump `versionName` and `versionCode` in `app/build.gradle.kts`.

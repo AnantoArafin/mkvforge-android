@@ -77,7 +77,7 @@ The APK is a collection of separately licensed parts. The app code is GPL-2.0-or
 
 ### Source code offer
 
-Every release publishes `MKVForge-source-vX.Y.Z.tar.gz` next to the APK. It holds the app source at the release tag, the upstream MKVToolNix 104.0 source, the pinned Termux build recipes and a `MANIFEST.txt` with the SHA-256 of every file. As a written offer, valid for at least three years from each release date, you can also ask for this source bundle in the repository's GitHub Issues.
+Every release publishes `MKVForge-source-vX.Y.Z.tar.gz` next to the APK. It holds the app source at the release tag, the upstream MKVToolNix 104.0 source, the upstream source of the other GPL and LGPL libraries, the pinned Termux build recipes and a `MANIFEST.txt` with the SHA-256 of every file. As a written offer, valid for at least three years from each release date, you can also ask for this source bundle in the repository's GitHub Issues.
 
 ### Replacing LGPL libraries
 

@@ -21,6 +21,7 @@
 - The app now asks for notification permission on the first launch, with a short explanation and an **Allow** or **Not now** choice. The question is not asked again.
 - Added `RELEASE_CHECKLIST.md` and `RELEASES_CLEANUP.md`.
 - License audit fixes: the notice no longer says the whole APK is GPL-3.0-or-later. It now describes the APK as separately licensed parts. MKVToolNix is listed as GPL-2.0 (the project README says GPL v2; Debian lists GPL-2+). Added copyright holders of the bundled libraries, the Apache-2.0 app dependencies and an accurate source offer.
+- Added `scripts/pin-library-sources.py` and `scripts/fetch-library-sources.sh`. The source bundle now includes the upstream source of every bundled GPL and LGPL library, checked against pinned SHA-256 values, and the bundle step fails if they are missing.
 
 ## v1.0.10 — New project name and clear license notices
 

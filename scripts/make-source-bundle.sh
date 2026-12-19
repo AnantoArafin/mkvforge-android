@@ -8,6 +8,8 @@
 # The bundle holds:
 #   - the app source at the tag (git archive)
 #   - the upstream MKVToolNix 104.0 source tarball
+#   - the pinned upstream source tarballs of the bundled GPL and LGPL libraries
+#     (scripts/library-sources.txt, made by scripts/pin-library-sources.py)
 #   - the pinned Termux build recipes and patches for mkvtoolnix and every
 #     bundled library
 #   - MANIFEST.txt with versions and the SHA-256 of every file
@@ -110,6 +112,12 @@ tar -tzf "$CORE_TARBALL" >"$CORE_LIST" || fail "could not list the MKVToolNix ta
 grep -q 'src/merge/mkvmerge.cpp' "$CORE_LIST" ||
     fail "the MKVToolNix tarball does not look like the MKVToolNix source"
 
+# 2b. Upstream source tarballs of the bundled GPL and LGPL libraries, from the
+# pinned list. This fails the whole bundle if the list is missing or any hash
+# does not match, so a release never ships without them.
+"$SCRIPT_DIR/fetch-library-sources.sh" "$STAGE/upstream/libraries" ||
+    fail "could not collect the library sources"
+
 # 3. Termux build recipes and patches at the pinned commit.
 TERMUX_TARBALL="$WORK_DIR/termux-packages-$TERMUX_COMMIT.tar.gz"
 fetch "https://codeload.github.com/termux/termux-packages/tar.gz/$TERMUX_COMMIT" "$TERMUX_TARBALL"
@@ -161,6 +169,7 @@ MANIFEST="$STAGE/MANIFEST.txt"
     echo "Bundled native tools and libraries: separate programs, each under its own license (see NOTICE.md)"
     echo "App repository: https://github.com/AnantoArafin/mkvforge-android"
     echo
+    echo "Library source tarballs (GPL and LGPL libraries): upstream/libraries/, pinned in scripts/library-sources.txt"
     echo "Bundled core: MKVToolNix $CORE_VERSION"
     echo "Core upstream tag: $CORE_TAG"
     echo "Core source URL: https://codeberg.org/mbunkus/mkvtoolnix"

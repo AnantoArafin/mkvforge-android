@@ -125,8 +125,8 @@ Not shipped in the APK: the Gradle wrapper (Apache-2.0, Gradle Inc.) and the tes
 
 The source code for every GPL and LGPL component in a release is available:
 
-1. As a release asset: `MKVForge-source-vX.Y.Z.tar.gz` on the release page <https://github.com/AnantoArafin/mkvforge-android/releases>. The bundle holds this app's source at the release tag, the upstream MKVToolNix 104.0 source, the pinned Termux build recipes and patches, and `MANIFEST.txt` with the version and SHA-256 of every file.
-2. As a written offer, valid for at least three years from each release date: for the other GPL and LGPL libraries (Qt 6 Core, libebml, libmatroska, GLib, libiconv, libgmp and libdvdread), whose source tarballs are not in the bundle, ask in the repository's GitHub Issues (<https://github.com/AnantoArafin/mkvforge-android/issues>). You will get the exact source of the version listed above, for no more than the cost of physically providing it.
+1. As a release asset: `MKVForge-source-vX.Y.Z.tar.gz` on the release page <https://github.com/AnantoArafin/mkvforge-android/releases>. The bundle holds this app's source at the release tag, the upstream MKVToolNix 104.0 source, the upstream source tarballs of the other GPL and LGPL libraries (Qt 6 Core, libebml, libmatroska, GLib, libiconv, libgmp and libdvdread, in `upstream/libraries/`, each checked against the SHA-256 pinned in the Termux recipe), the pinned Termux build recipes and patches, and `MANIFEST.txt` with the version and SHA-256 of every file.
+2. As a written offer, valid for at least three years from each release date: ask for the source bundle, or for the source of any component listed above, in the repository's GitHub Issues (<https://github.com/AnantoArafin/mkvforge-android/issues>). You will get it for no more than the cost of physically providing it.
 3. From the upstream projects listed above, and from the Termux build recipes at the pinned commit.
 
 The app is distributed on the same GitHub repository that holds this source and notice, so the source is available from the same place as the binary.
