@@ -121,6 +121,7 @@ fun MkvAppRoot(viewModel: AppViewModel) {
         val inspectState by viewModel.inspect.collectAsStateWithLifecycle()
         val extractState by viewModel.extract.collectAsStateWithLifecycle()
         val editState by viewModel.edit.collectAsStateWithLifecycle()
+        val stress by viewModel.stress.collectAsStateWithLifecycle()
         val recents by viewModel.recents.collectAsStateWithLifecycle()
         val destinationUri by viewModel.destinationUri.collectAsStateWithLifecycle()
         val destinationLabel by viewModel.destinationLabel.collectAsStateWithLifecycle()
@@ -314,12 +315,14 @@ fun MkvAppRoot(viewModel: AppViewModel) {
         if (showSettings) {
             SettingsSheet(
                 engine = engine,
+                stress = stress,
                 themeMode = themeMode,
                 destinationSet = !destinationUri.isNullOrBlank(),
                 destinationLabel = destinationLabel,
                 onDismiss = { showSettings = false },
                 onSetTheme = viewModel::setTheme,
                 onRefreshEngine = viewModel::refreshEngine,
+                onRunStressTest = viewModel::runStressTest,
                 onChooseDestination = {
                     showSettings = false
                     chooseDestination()
@@ -410,12 +413,14 @@ private fun BottomBar(
 @Composable
 private fun SettingsSheet(
     engine: EngineStatus,
+    stress: StressUiState,
     themeMode: ThemeMode,
     destinationSet: Boolean,
     destinationLabel: String,
     onDismiss: () -> Unit,
     onSetTheme: (ThemeMode) -> Unit,
     onRefreshEngine: () -> Unit,
+    onRunStressTest: () -> Unit,
     onChooseDestination: () -> Unit,
     onClearStaging: () -> Unit,
 ) {
@@ -456,7 +461,7 @@ private fun SettingsSheet(
                 }
             }
 
-            EngineSection(engine = engine, onRefreshEngine = onRefreshEngine)
+            EngineSection(engine = engine, stress = stress, onRefreshEngine = onRefreshEngine, onRunStressTest = onRunStressTest)
 
             DestinationRow(
                 label = if (destinationSet) "Output folder · $destinationLabel" else "Choose output folder",
@@ -492,7 +497,12 @@ private fun SettingsSheet(
 }
 
 @Composable
-private fun EngineSection(engine: EngineStatus, onRefreshEngine: () -> Unit) {
+private fun EngineSection(
+    engine: EngineStatus,
+    stress: StressUiState,
+    onRefreshEngine: () -> Unit,
+    onRunStressTest: () -> Unit,
+) {
     WorkbenchCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -546,6 +556,29 @@ private fun EngineSection(engine: EngineStatus, onRefreshEngine: () -> Unit) {
                     copied = true
                 }) {
                     Text(if (copied) "Error message copied" else "Copy error message")
+                }
+            }
+            TextButton(onClick = onRunStressTest, enabled = engine.ready && !stress.running) {
+                Text(
+                    if (stress.running) {
+                        val progress = stress.progress
+                        if (progress.isNotBlank()) "Running stress test… $progress" else "Running stress test…"
+                    } else {
+                        "Run stress test"
+                    },
+                )
+            }
+            val report = stress.report
+            if (report != null) {
+                val context = LocalContext.current
+                var copied by remember { mutableStateOf(false) }
+                Banner(report.asText(), isError = !report.ok)
+                TextButton(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("MKVToolNix stress test", report.asText()))
+                    copied = true
+                }) {
+                    Text(if (copied) "Stress result copied" else "Copy stress result")
                 }
             }
         }

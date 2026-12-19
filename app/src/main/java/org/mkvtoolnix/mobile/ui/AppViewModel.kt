@@ -17,7 +17,9 @@ import org.mkvtoolnix.mobile.data.AppPreferences
 import org.mkvtoolnix.mobile.data.FileStager
 import org.mkvtoolnix.mobile.engine.CommandBuilder
 import org.mkvtoolnix.mobile.engine.EngineStatus
+import org.mkvtoolnix.mobile.engine.EngineStressTest
 import org.mkvtoolnix.mobile.engine.Identification
+import org.mkvtoolnix.mobile.engine.StressReport
 import org.mkvtoolnix.mobile.engine.ToolEngine
 import org.mkvtoolnix.mobile.job.CopyItem
 import org.mkvtoolnix.mobile.job.JobKind
@@ -72,6 +74,12 @@ data class ExtractUiState(
     val wantTags: Boolean = false,
 )
 
+data class StressUiState(
+    val running: Boolean = false,
+    val progress: String = "",
+    val report: StressReport? = null,
+)
+
 data class EditUiState(
     val loading: Boolean = false,
     val loadingName: String? = null,
@@ -116,6 +124,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _destinationLabel = MutableStateFlow(prefs.destinationLabel ?: "No folder selected")
     val destinationLabel: StateFlow<String> = _destinationLabel.asStateFlow()
 
+    private val _stress = MutableStateFlow(StressUiState())
+    val stress: StateFlow<StressUiState> = _stress.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages = _messages.asSharedFlow()
 
@@ -142,6 +153,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             _engine.value = ToolEngine.probe()
             notify(if (_engine.value.ready) "Engine is ready: ${_engine.value.toolCount} tools." else _engine.value.message ?: "Engine check failed.")
+        }
+    }
+
+    fun runStressTest() {
+        if (_stress.value.running) return
+        _stress.value = StressUiState(running = true, progress = "starting…")
+        viewModelScope.launch(Dispatchers.IO) {
+            val report = runCatching {
+                EngineStressTest.execute { done, total ->
+                    _stress.value = StressUiState(running = true, progress = "$done of $total launches")
+                }
+            }.getOrElse { e ->
+                StressReport(
+                    ok = false,
+                    checks = listOf(StressReport.Check("Stress test crashed", false, e.message ?: e.javaClass.simpleName)),
+                    launches = 0,
+                    durationMs = 0,
+                )
+            }
+            _stress.value = StressUiState(running = false, report = report)
+            notify(
+                if (report.ok) "Stress test passed: ${report.launches} launches."
+                else "Stress test failed. Open Settings to read the result."
+            )
         }
     }
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.0.4 — Stress test for the native engine
+
+- Added a **Run stress test** button in Settings under Native engine. It runs on the phone and checks:
+  - 3 rounds of repeated starts for all 4 tools (12 launches).
+  - 3 rounds with all 4 tools started at the same time (12 launches).
+  - A full engine probe after the load.
+  - The error path for a missing input file.
+  - Streamed output from `mkvmerge --help`.
+  - Stop of a running tool.
+- The stress test shows live progress and a pass or fail report for each check. A **Copy stress result** button copies the report to the clipboard.
+
 ## v1.0.3 — Fix the Qt6 library name and add a copy button
 
 - Fixed the real cause of `cannot find "libQt6Core.so"`:
