@@ -1,10 +1,12 @@
-# MKVToolNix for Android
+# MKV Forge
 
-> **Unofficial app.** This is not the official MKVToolNix app and it is not connected to the MKVToolNix project.
+> **Independent app.** MKV Forge is not the official MKVToolNix app. It is not connected to the MKVToolNix project and is not endorsed by it.
 >
 > **Made with AI (vibe coded).** The app is built with AI tools. The project owner provides the ideas, direction and bug reports.
 
-An Android app that brings the MKVToolNix tools (`mkvmerge`, `mkvinfo`, `mkvextract`, `mkvpropedit`) to phones and tablets. It uses a Jetpack Compose UI with a Material 3 Expressive style: bold tonal colors, large rounded shapes, a heavy type scale, and animated screen transitions.
+MKV Forge is an Android app that puts the MKVToolNix command line tools (`mkvmerge`, `mkvinfo`, `mkvextract`, `mkvpropedit`) on phones and tablets. It uses a Jetpack Compose UI with a Material 3 Expressive style: bold tonal colors, large rounded shapes, a heavy type scale, and animated screen transitions.
+
+The name MKVToolNix appears in this project only to name the upstream tools that the app runs.
 
 ## Screens
 
@@ -48,7 +50,14 @@ Run the JVM unit tests with:
 - The native tools have not been run on a real ARM64 Android device in this workspace. Use Home → Check engine after installing to confirm all four tools start.
 - Builds only the debug variant so far.
 - Only arm64-v8a devices are supported.
+- Version 1.0.10 changes the app ID to `org.mkvforge.mobile`. It installs as a new app and does not update version 1.0.9.
 
-## License
+## License and source
 
-The app code is licensed under GNU GPL v2 (see `LICENSE`). The bundled MKVToolNix binaries and their libraries keep their own licenses; see `NOTICE.md`.
+MKV Forge is free software under the **GNU General Public License, version 2 or later**. The full text is in [`LICENSE`](LICENSE). Copyright (C) 2026 AnantoArafin.
+
+The app bundles the MKVToolNix command line tools and libraries from the Termux Android packages. Those files keep their own licenses, mostly the GNU GPL v2 or later and the GNU LGPL. [`NOTICE.md`](NOTICE.md) lists each component, its license and where to get its source.
+
+The complete source code is in this repository. The upstream source for the bundled MKVToolNix tools is at <https://codeberg.org/mbunkus/mkvtoolnix>. Because the app ships those binaries, the source is offered here, on the same site as the app downloads.
+
+If you redistribute the app or its APK, you must also give the recipients the source code and the license notices, as the GPL requires.

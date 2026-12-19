@@ -4,16 +4,23 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+val licenseAssetsDir = layout.buildDirectory.dir("generated/licenseAssets")
+val copyLicenseAssets = tasks.register<Copy>("copyLicenseAssets") {
+    from(rootProject.file("LICENSE"))
+    from(rootProject.file("NOTICE.md"))
+    into(licenseAssetsDir)
+}
+
 android {
-    namespace = "org.mkvtoolnix.mobile"
+    namespace = "org.mkvforge.mobile"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "org.mkvtoolnix.mobile"
+        applicationId = "org.mkvforge.mobile"
         minSdk = 28
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.0.9"
+        versionCode = 11
+        versionName = "1.0.10"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -50,6 +57,8 @@ android {
         buildConfig = true
     }
 
+    sourceSets.getByName("main").assets.srcDir(licenseAssetsDir)
+
     packaging {
         jniLibs {
             useLegacyPackaging = true
@@ -69,6 +78,8 @@ android {
         }
     }
 }
+
+tasks.named("preBuild").configure { dependsOn(copyLicenseAssets) }
 
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2025.12.01")

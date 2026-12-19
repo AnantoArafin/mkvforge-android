@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.0.10 — New project name and clear license notices
+
+- Renamed the project and the app to **MKV Forge**. The old name used the MKVToolNix name, which belongs to the upstream project.
+  - The app label, About screen, notifications, log file name and GitHub repository use the new name.
+  - The app ID changes from `org.mkvtoolnix.mobile` to `org.mkvforge.mobile`. The new version installs as a separate app and does not update version 1.0.9.
+- Fixed the license and copyright notices.
+  - The app code is now stated as GNU GPL v2 **or later**, which matches the GPL tools it runs.
+  - `NOTICE.md` now names the correct upstream source, lists every bundled library with its license and source link, and lists the changes made to the binaries.
+  - The app now shows the notices and the full GPL v2 text under **Settings → About → Licenses**.
+  - The README now explains the source code offer that the GPL requires when the app ships GPL binaries.
+- Removed the claim that the app is MKVToolNix. The app now says that it is independent and that MKVToolNix is the name of the upstream tools only.
+
 ## v1.0.9 — Developer mode, core update alerts and About section
 
 - Added **Developer mode**.

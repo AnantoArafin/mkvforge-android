@@ -1,0 +1,291 @@
+package org.mkvforge.mobile
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.mkvforge.mobile.engine.AttachmentInfo
+import org.mkvforge.mobile.engine.CommandBuilder
+import org.mkvforge.mobile.engine.Identification
+import org.mkvforge.mobile.engine.TrackInfo
+import org.mkvforge.mobile.model.AttachmentDraft
+import org.mkvforge.mobile.model.ChapterDraft
+import org.mkvforge.mobile.model.ContainerFormat
+import org.mkvforge.mobile.model.EditDraft
+import org.mkvforge.mobile.model.MuxDraft
+import org.mkvforge.mobile.model.SourceDraft
+import org.mkvforge.mobile.model.SplitMode
+import org.mkvforge.mobile.model.TrackDraft
+import org.mkvforge.mobile.model.TrackEditDraft
+import org.mkvforge.mobile.model.buildChaptersXml
+import org.mkvforge.mobile.model.formatChapterTimestamp
+import org.mkvforge.mobile.model.parseTimeToMs
+import org.mkvforge.mobile.model.sanitizeFileName
+
+class CommandBuilderTest {
+
+    private fun track(id: Int, type: String, codec: String, codecName: String = codec) = TrackInfo(
+        id = id,
+        type = type,
+        codec = codec,
+        codecName = codecName,
+        name = null,
+        language = null,
+        languageIetf = null,
+        defaultTrack = false,
+        forcedTrack = false,
+        properties = emptyMap(),
+        rawProperties = emptyMap(),
+    )
+
+    private fun info(
+        tracks: List<TrackInfo> = emptyList(),
+        attachments: List<AttachmentInfo> = emptyList(),
+    ) = Identification(
+        fileName = "source.mkv",
+        containerType = "Matroska version 4",
+        isMatroska = true,
+        isWebm = false,
+        durationMs = 60_000,
+        sizeBytes = 1_000_000,
+        title = null,
+        muxingApp = null,
+        writingApp = null,
+        dateUtc = null,
+        tracks = tracks,
+        attachments = attachments,
+        chapters = emptyList(),
+        errors = emptyList(),
+        warnings = emptyList(),
+        rawJson = "{}",
+    )
+
+    @Test
+    fun muxCommandUsesSelectorsTrackOptionsAndGlobalFlags() {
+        val source = SourceDraft(
+            id = "s1",
+            path = "/staging/a.mkv",
+            name = "a.mkv",
+            sizeBytes = 10,
+            info = info(listOf(track(0, "video", "V_AV1", "AV1"), track(1, "audio", "A_AAC", "AAC"), track(2, "subtitles", "S_TEXT/UTF8", "SubRip (SRT)"))),
+            tracks = listOf(
+                TrackDraft(0, "video", "V_AV1", "AV1", included = true),
+                TrackDraft(1, "audio", "A_AAC", "AAC", included = false),
+                TrackDraft(2, "subtitles", "S_TEXT/UTF8", "SubRip (SRT)", included = true, name = "English SDH", language = "ger", defaultFlag = true, forcedFlag = true),
+            ),
+        )
+        val draft = MuxDraft(
+            sources = listOf(source),
+            format = ContainerFormat.MKV,
+            outputName = "Film",
+            title = "My Film",
+            attachments = listOf(AttachmentDraft("a", "/staging/cover.jpg", "cover.jpg", 5)),
+            keepSourceAttachments = false,
+            splitMode = SplitMode.Size,
+            splitValue = "700",
+            extraArgs = "--clusters-in-meta-seek",
+        )
+
+        val args = CommandBuilder.buildMuxCommand(draft, "/out/Film.mkv")
+
+        assertEquals("--output", args[0])
+        assertEquals("/out/Film.mkv", args[1])
+        assertTrue(args.containsAll(listOf("--title", "My Film")))
+        assertTrue(args.containsAll(listOf("--attach-file", "/staging/cover.jpg")))
+        assertTrue(args.containsAll(listOf("--split", "size:700m")))
+        assertTrue(args.contains("--clusters-in-meta-seek"))
+        assertTrue(args.contains("--no-audio"))
+        assertFalse(args.contains("--video-tracks"))
+        assertFalse(args.contains("--subtitle-tracks"))
+        assertTrue(args.contains("--no-attachments"))
+        assertFalse(args.contains("--no-chapters"))
+        assertFalse(args.contains("--no-global-tags"))
+        assertTrue(args.containsAll(listOf("--track-name", "2:English SDH")))
+        assertTrue(args.containsAll(listOf("--language", "2:ger")))
+        assertTrue(args.containsAll(listOf("--default-track-flag", "2:1")))
+        assertTrue(args.containsAll(listOf("--forced-display-flag", "2:1")))
+        assertEquals("/staging/a.mkv", args.last())
+    }
+
+    @Test
+    fun muxPreviewUsesReadableNamesAndWebmSwitch() {
+        val source = SourceDraft(
+            id = "s1",
+            path = "/staging/a.mkv",
+            name = "a.mkv",
+            sizeBytes = 10,
+            info = info(listOf(track(0, "video", "V_VP9", "VP9"))),
+            tracks = listOf(TrackDraft(0, "video", "V_VP9", "VP9")),
+        )
+        val draft = MuxDraft(sources = listOf(source), format = ContainerFormat.WEBM, outputName = "clip")
+        val preview = CommandBuilder.previewMuxCommand(draft, "Downloads")
+        assertTrue(preview.startsWith("mkvmerge --output Downloads/clip.webm --webm "))
+        assertTrue(preview.endsWith(" a.mkv"))
+    }
+
+    @Test
+    fun validationRejectsWebmWithIncompatibleCodecAndBadSplit() {
+        val source = SourceDraft(
+            id = "s1",
+            path = "/a.mkv",
+            name = "a.mkv",
+            sizeBytes = 1,
+            info = info(listOf(track(0, "audio", "A_AAC", "AAC"))),
+            tracks = listOf(TrackDraft(0, "audio", "A_AAC", "AAC")),
+        )
+        val webm = MuxDraft(sources = listOf(source), format = ContainerFormat.WEBM, outputName = "clip")
+        assertTrue(webm.validationError()!!.contains("WebM"))
+        val opusSource = source.copy(info = info(listOf(track(0, "audio", "A_OPUS", "Opus"))), tracks = listOf(TrackDraft(0, "audio", "A_OPUS", "Opus")))
+        val badSplit = MuxDraft(sources = listOf(opusSource), format = ContainerFormat.WEBM, outputName = "clip", splitMode = SplitMode.Duration, splitValue = "0")
+        assertTrue(badSplit.validationError()!!.contains("duration"))
+        assertNull(MuxDraft(sources = listOf(opusSource), format = ContainerFormat.WEBM, outputName = "clip").validationError())
+    }
+
+    @Test
+    fun tokenizeArgsHandlesQuotesAndEscapes() {
+        assertEquals(listOf("--title", "My Film", "--track-name", "0:John's cut", ""), CommandBuilder.tokenizeArgs("--title \"My Film\" --track-name '0:John'\\''s cut' \"\""))
+        assertEquals(emptyList<String>(), CommandBuilder.tokenizeArgs("   "))
+    }
+
+    @Test
+    fun extractPlanUsesCorrectExtensionsAndAttachmentIds() {
+        val tracks = listOf(
+            track(0, "video", "V_MPEG4/ISO/AVC", "H.264 / AVC"),
+            track(1, "audio", "A_AAC", "AAC"),
+            track(2, "subtitles", "S_TEXT/UTF8", "SubRip (SRT)"),
+        )
+        val attachments = listOf(AttachmentInfo(id = 0, extractId = 1, fileName = "cover.jpg", sizeBytes = 100, contentType = "image/jpeg", description = "", uid = 9))
+        val information = info(tracks, attachments)
+        val plan = CommandBuilder.planExtraction(
+            info = information,
+            baseName = "Film.mkv",
+            selectedTrackIds = setOf(0, 2),
+            selectedTimestampIds = setOf(1),
+            selectedAttachmentIds = setOf(0),
+            wantChapters = true,
+            wantTags = true,
+        )
+        assertEquals(
+            listOf(
+                CommandBuilder.ExtractMode.Tracks,
+                CommandBuilder.ExtractMode.Tracks,
+                CommandBuilder.ExtractMode.Timestamps,
+                CommandBuilder.ExtractMode.Attachments,
+                CommandBuilder.ExtractMode.Chapters,
+                CommandBuilder.ExtractMode.Tags,
+            ),
+            plan.map { it.mode },
+        )
+        assertEquals("Film - Track 1 (H.264 _ AVC).h264", plan[0].displayName)
+        assertEquals("Film - Track 3 (SubRip (SRT)).srt", plan[1].displayName)
+        assertEquals(1, plan[3].sourceId)
+        assertEquals("cover.jpg", plan[3].displayName)
+
+        val args = CommandBuilder.buildExtractCommand("/staging/Film.mkv", plan, outputDir = "__JOB_DIR__")
+        assertEquals(
+            listOf(
+                "/staging/Film.mkv",
+                "tracks",
+                "0:__JOB_DIR__/Film - Track 1 (H.264 _ AVC).h264",
+                "2:__JOB_DIR__/Film - Track 3 (SubRip (SRT)).srt",
+                "timestamps_v2",
+                "1:__JOB_DIR__/Film - Track 2 timestamps.txt",
+                "attachments",
+                "1:__JOB_DIR__/cover.jpg",
+                "chapters",
+                "__JOB_DIR__/Film - Chapters.xml",
+                "tags",
+                "__JOB_DIR__/Film - Tags.xml",
+            ),
+            args,
+        )
+    }
+
+    @Test
+    fun propEditCommandSetsDeletesAndReplacesChapters() {
+        val changedTrack = TrackEditDraft(
+            trackId = 0,
+            type = "video",
+            codecName = "H.264 / AVC",
+            name = "",
+            language = "eng",
+            defaultFlag = false,
+            forcedFlag = true,
+            originalName = "Old",
+            originalLanguage = "jpn",
+            originalDefault = true,
+            originalForced = false,
+        )
+        val unchangedTrack = TrackEditDraft(
+            trackId = 1,
+            type = "audio",
+            codecName = "AAC",
+            name = "",
+            language = "eng",
+            defaultFlag = false,
+            forcedFlag = false,
+            originalName = "",
+            originalLanguage = "eng",
+            originalDefault = false,
+            originalForced = false,
+        )
+        assertFalse(unchangedTrack.changed)
+        val draft = EditDraft(
+            sourcePath = "/staging/a.mkv",
+            sourceName = "a.mkv",
+            info = info().copy(title = "Original title"),
+            title = "New title",
+            tracks = listOf(changedTrack, unchangedTrack),
+            chapters = emptyList(),
+            chaptersDirty = true,
+        )
+        val args = CommandBuilder.buildPropEditCommand(draft, chaptersXmlPath = "chapters.xml")
+        assertEquals(
+            listOf(
+                "/staging/a.mkv",
+                "--edit", "info", "--set", "title=New title",
+                "--edit", "track:1", "--delete", "name", "--set", "language=eng", "--set", "flag-default=0", "--set", "flag-forced=1",
+                "--chapters", "chapters.xml",
+            ),
+            args,
+        )
+        assertTrue(draft.hasChanges)
+
+        val removeArgs = CommandBuilder.buildPropEditCommand(
+            draft.copy(title = ""),
+            chaptersXmlPath = "",
+            extraArgs = "--delete-attachment =1",
+        )
+        assertEquals(
+            listOf(
+                "/staging/a.mkv",
+                "--edit", "info", "--delete", "title",
+                "--edit", "track:1", "--delete", "name", "--set", "language=eng", "--set", "flag-default=0", "--set", "flag-forced=1",
+                "--chapters", "",
+                "--delete-attachment", "=1",
+            ),
+            removeArgs,
+        )
+    }
+
+    @Test
+    fun chapterXmlEscapesTextAndFormatsTimes() {
+        val xml = buildChaptersXml(listOf(ChapterDraft(0L, 65_500L, "Rock & Roll <3")))
+        assertTrue(xml.contains("<ChapterTimeStart>00:00:00.000000000</ChapterTimeStart>"))
+        assertTrue(xml.contains("<ChapterTimeEnd>00:01:05.500000000</ChapterTimeEnd>"))
+        assertTrue(xml.contains("<ChapterString>Rock &amp; Roll &lt;3</ChapterString>"))
+        assertTrue(xml.contains("<EditionEntry>"))
+    }
+
+    @Test
+    fun timeParsingAndFormattingRoundTrip() {
+        assertEquals(65_500L, parseTimeToMs("00:01:05.500"))
+        assertEquals(65_500L, parseTimeToMs("01:05.500"))
+        assertEquals(90_000L, parseTimeToMs("90"))
+        assertNull(parseTimeToMs("abc"))
+        assertNull(parseTimeToMs("00:01:60"))
+        assertEquals("00:01:05.500", formatChapterTimestamp(65_500))
+        assertEquals("my_movie.mkv", sanitizeFileName("my/movie.mkv"))
+    }
+}

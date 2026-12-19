@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MKVToolNix"
+rootProject.name = "MKVForge"
 include(":app")
