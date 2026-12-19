@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 AnantoArafin
+
 package org.mkvforge.mobile
 
 import org.junit.Assert.assertEquals
