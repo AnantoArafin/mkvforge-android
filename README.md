@@ -1,5 +1,9 @@
 # MKVToolNix for Android
 
+> **Unofficial app.** This is not the official MKVToolNix app and it is not connected to the MKVToolNix project.
+>
+> **Made with AI (vibe coded).** The app is built with AI tools. The project owner provides the ideas, direction and bug reports.
+
 An Android app that brings the MKVToolNix tools (`mkvmerge`, `mkvinfo`, `mkvextract`, `mkvpropedit`) to phones and tablets. It uses a Jetpack Compose UI with a Material 3 Expressive style: bold tonal colors, large rounded shapes, a heavy type scale, and animated screen transitions.
 
 ## Screens

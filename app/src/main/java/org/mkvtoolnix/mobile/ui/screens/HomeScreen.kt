@@ -219,6 +219,15 @@ fun HomeScreen(
         }
 
         item {
+            Text(
+                "Unofficial app. Not the official MKVToolNix app and not connected to the MKVToolNix project. Built with AI (vibe coded) from ideas, direction and bug reports by the project owner.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
+
+        item {
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainer,

@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.7 — Clear AI and unofficial notice
+
+- Added a clear notice in the app: this is **not** the official MKVToolNix app and it is **not** connected to the MKVToolNix project.
+- Added a clear notice in the app: the app is built with AI (vibe coded). The project owner provides the ideas, direction and bug reports.
+- The notice appears on the Home screen and in Settings. It is also in `README.md` and `NOTICE.md`.
+
 ## v1.0.6 — Smoothness and speed pass
 
 This release makes the app faster and lighter on memory, so it runs smoother on older phones. All tools and features stay the same.

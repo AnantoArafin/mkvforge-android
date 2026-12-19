@@ -1,5 +1,9 @@
 # Third-party notices
 
+## Unofficial app and AI disclosure
+
+This app is not the official MKVToolNix app and is not connected to the MKVToolNix project. It is built with AI tools (vibe coded). The project owner provides the ideas, direction and bug reports.
+
 ## MKVToolNix
 
 The bundled `mkvmerge`, `mkvinfo`, `mkvextract` and `mkvpropedit` binaries are version 104.0, taken from the Termux X11 package repository for aarch64:

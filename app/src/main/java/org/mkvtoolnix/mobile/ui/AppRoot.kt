@@ -644,9 +644,14 @@ private fun SettingsSheet(
             }
 
             Text(
-                "MKVToolNix for Android · version ${BuildConfig.VERSION_NAME}\nNative engine: MKVToolNix 104.0 command line tools\nInterface: Jetpack Compose with Material 3 Expressive",
+                "MKVToolNix for Android · version ${BuildConfig.VERSION_NAME}\nUnofficial build · made with AI (vibe coded)\nNative engine: MKVToolNix 104.0 command line tools\nInterface: Jetpack Compose with Material 3 Expressive",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Banner(
+                "This is not the official MKVToolNix app and it is not connected to the MKVToolNix project. The app is built with AI (vibe coded). The project owner provides the ideas, direction and bug reports.",
+                isWarning = true,
             )
 
             Banner(
