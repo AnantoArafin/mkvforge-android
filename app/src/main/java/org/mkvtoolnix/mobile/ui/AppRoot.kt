@@ -81,6 +81,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import org.mkvtoolnix.mobile.BuildConfig
 import org.mkvtoolnix.mobile.engine.CommandBuilder
 import org.mkvtoolnix.mobile.engine.EngineStatus
 import org.mkvtoolnix.mobile.job.JobKind
@@ -477,7 +478,7 @@ private fun SettingsSheet(
             }
 
             Text(
-                "MKVToolNix for Android · version 1.0.0\nNative engine: MKVToolNix 104.0 command line tools\nInterface: Jetpack Compose with Material 3 Expressive",
+                "MKVToolNix for Android · version ${BuildConfig.VERSION_NAME}\nNative engine: MKVToolNix 104.0 command line tools\nInterface: Jetpack Compose with Material 3 Expressive",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -536,7 +537,16 @@ private fun EngineSection(engine: EngineStatus, onRefreshEngine: () -> Unit) {
                 }
             }
             if (engine.checked && !engine.ready && engine.message != null) {
+                val context = LocalContext.current
+                var copied by remember { mutableStateOf(false) }
                 Banner(engine.message, isError = true)
+                TextButton(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("MKVToolNix engine error", engine.message))
+                    copied = true
+                }) {
+                    Text(if (copied) "Error message copied" else "Copy error message")
+                }
             }
         }
     }

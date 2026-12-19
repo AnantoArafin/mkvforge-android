@@ -105,7 +105,7 @@ object ToolEngine {
     private fun brief(result: ProcessResult): String {
         if (result.exitCode == -2) return "timed out"
         val line = result.output.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-        return if (line.isBlank()) "exit code ${result.exitCode}" else line.replace(Regex("\\s+"), " ").take(160)
+        return if (line.isBlank()) "exit code ${result.exitCode}" else line.replace(Regex("\\s+"), " ").take(600)
     }
 
     /** Checks that every tool starts and prints its version. Safe to call from a background thread. */
