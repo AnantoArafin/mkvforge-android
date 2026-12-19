@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Rounded lime tile -->
+    <path
+        android:fillColor="#B8F24A"
+        android:pathData="M44,24 L64,24 A20,20 0 0 1 84,44 L84,64 A20,20 0 0 1 64,84 L44,84 A20,20 0 0 1 24,64 L24,44 A20,20 0 0 1 44,24 Z" />
+    <!-- Stylised M / play mark -->
+    <path
+        android:fillColor="#0B1014"
+        android:pathData="M34,68 L34,40 L42,40 L54,56 L66,40 L74,40 L74,68 L66,68 L66,53 L54,68 L42,53 L42,68 Z" />
+    <!-- Accent play triangle -->
+    <path
+        android:fillColor="#FF7A45"
+        android:pathData="M49,44 L49,62 L64,53 Z" />
+</vector>

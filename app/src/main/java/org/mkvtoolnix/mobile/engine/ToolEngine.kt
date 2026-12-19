@@ -1,0 +1,292 @@
+package org.mkvtoolnix.mobile.engine
+
+import android.content.Context
+import android.os.Build
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
+import java.util.concurrent.TimeUnit
+
+class EngineException(message: String, val output: String = "") : Exception(message)
+
+/**
+ * Runs the bundled MKVToolNix 104.0 native executables. The executables are shipped as
+ * libmkvmerge.so, libmkvinfo.so, libmkvextract.so and libmkvpropedit.so in jniLibs so Android
+ * extracts them into the read-only native library directory, where they can be executed.
+ */
+object ToolEngine {
+
+    private lateinit var appContext: Context
+
+    @Volatile
+    private var useLinker: Boolean? = null
+
+    fun initialize(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    val nativeDir: File
+        get() = File(appContext.applicationInfo.nativeLibraryDir)
+
+    fun binary(tool: String): File = File(nativeDir, "lib$tool.so")
+
+    private fun linkerAvailable(): Boolean = File(LINKER).let { it.isFile && it.canExecute() }
+
+    private fun shouldUseLinker(): Boolean = useLinker ?: linkerAvailable()
+
+    fun hasTool(tool: String): Boolean = binary(tool).let {
+        it.isFile && (it.canExecute() || (linkerAvailable() && it.canRead()))
+    }
+
+    val hasAnyTool: Boolean
+        get() = listOf(CommandBuilder.MKVMERGE, CommandBuilder.MKVINFO, CommandBuilder.MKVEXTRACT, CommandBuilder.MKVPROPEDIT).any { hasTool(it) }
+
+    private fun startProcess(args: List<String>, viaLinker: Boolean = shouldUseLinker()): Process {
+        val tool = args.firstOrNull() ?: throw EngineException("No tool specified")
+        val exe = binary(tool)
+        if (!exe.isFile || !exe.canRead()) {
+            throw EngineException("The native $tool engine is not available on this device (${Build.SUPPORTED_ABIS.joinToString()}).")
+        }
+        // On newer Android versions exec() of app-owned files can be blocked. Running the ELF
+        // through the system dynamic linker avoids that restriction and still honors $ORIGIN.
+        val command = if (viaLinker && linkerAvailable()) {
+            listOf(LINKER, exe.absolutePath) + args.drop(1)
+        } else {
+            if (!exe.canExecute()) {
+                throw EngineException("The native $tool engine cannot be executed on this device and $LINKER is not available.")
+            }
+            listOf(exe.absolutePath) + args.drop(1)
+        }
+        val builder = ProcessBuilder(command)
+        builder.directory(appContext.filesDir)
+        builder.redirectErrorStream(true)
+        val env = builder.environment()
+        env["HOME"] = appContext.filesDir.absolutePath
+        env["TMPDIR"] = appContext.cacheDir.absolutePath
+        env["LD_LIBRARY_PATH"] = nativeDir.absolutePath
+        env["QT_QPA_PLATFORM"] = "offscreen"
+        env["LC_ALL"] = "C"
+        env["LANG"] = "C"
+        return builder.start()
+    }
+
+    /** Reads stdout+stderr, splitting on CR and LF so carriage-return progress updates arrive live. */
+    private fun readLines(process: Process, onLine: (String) -> Unit) {
+        val reader = BufferedReader(InputStreamReader(process.inputStream, Charsets.UTF_8), 4096)
+        val buffer = StringBuilder()
+        try {
+            while (true) {
+                val value = reader.read()
+                if (value == -1) break
+                val ch = value.toChar()
+                if (ch == '\n' || ch == '\r') {
+                    if (buffer.isNotEmpty()) {
+                        onLine(buffer.toString())
+                        buffer.clear()
+                    }
+                } else {
+                    buffer.append(ch)
+                }
+            }
+            if (buffer.isNotEmpty()) onLine(buffer.toString())
+        } catch (_: Exception) {
+            // The stream closes when the process is destroyed; the exit code reports the failure.
+        } finally {
+            runCatching { reader.close() }
+        }
+    }
+
+    data class BinaryInfo(val name: String, val path: String, val version: String)
+
+    private fun firstLine(result: ProcessResult): String =
+        result.output.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: "version unknown"
+
+    private fun brief(result: ProcessResult): String {
+        if (result.exitCode == -2) return "timed out"
+        val line = result.output.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
+        return if (line.isBlank()) "exit code ${result.exitCode}" else line.replace(Regex("\\s+"), " ").take(160)
+    }
+
+    /** Checks that every tool starts and prints its version. Safe to call from a background thread. */
+    fun probe(): EngineStatus {
+        val abi = Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+        val tools = linkedMapOf<String, String>()
+        val failures = mutableListOf<String>()
+        val names = listOf(
+            CommandBuilder.MKVMERGE,
+            CommandBuilder.MKVINFO,
+            CommandBuilder.MKVEXTRACT,
+            CommandBuilder.MKVPROPEDIT,
+        )
+        if (!hasAnyTool) {
+            return EngineStatus(
+                checked = true,
+                ready = false,
+                abi = abi,
+                message = "The native engine is built for 64-bit ARM (arm64-v8a). This device reports $abi. Native library folder: ${nativeDir.absolutePath} (${nativeDir.list()?.size ?: 0} files).",
+            )
+        }
+        val canUseLinker = linkerAvailable()
+        var linkerWins = 0
+        var directWins = 0
+        for (name in names) {
+            if (!hasTool(name)) {
+                failures += "$name: file missing"
+                continue
+            }
+            val versionArgs = listOf(name, "--version")
+            var linkerResult: ProcessResult? = null
+            if (canUseLinker) {
+                linkerResult = runBlockingCommand(versionArgs, timeoutSeconds = 10, viaLinker = true)
+                if (linkerResult.exitCode == 0) {
+                    tools[name] = firstLine(linkerResult)
+                    linkerWins++
+                    continue
+                }
+            }
+            val directResult = runBlockingCommand(versionArgs, timeoutSeconds = 10, viaLinker = false)
+            if (directResult.exitCode == 0) {
+                tools[name] = firstLine(directResult)
+                directWins++
+                continue
+            }
+            val detail = buildString {
+                if (linkerResult != null) append("linker: ").append(brief(linkerResult)).append("; ")
+                append("direct: ").append(brief(directResult))
+            }
+            failures += "$name: $detail"
+        }
+        useLinker = when {
+            linkerWins > 0 && directWins == 0 -> true
+            directWins > 0 && linkerWins == 0 -> false
+            linkerWins > 0 -> true
+            else -> canUseLinker
+        }
+        val ready = tools.size == names.size
+        val message = if (ready) null else buildString {
+            append("Some native tools did not start correctly. Working: ")
+            append(tools.keys.joinToString().ifBlank { "none" })
+            append(".")
+            failures.firstOrNull()?.let { append(" First error — ").append(it).append(".") }
+        }
+        return EngineStatus(
+            checked = true,
+            ready = ready,
+            tools = tools,
+            abi = abi,
+            message = message,
+        )
+    }
+
+    data class ProcessResult(val exitCode: Int, val output: String)
+
+    fun runBlockingCommand(
+        args: List<String>,
+        timeoutSeconds: Long = 120,
+        viaLinker: Boolean = shouldUseLinker(),
+    ): ProcessResult {
+        val process = try {
+            startProcess(args, viaLinker)
+        } catch (e: Exception) {
+            return ProcessResult(-1, e.message ?: "Could not start process")
+        }
+        val output = StringBuilder()
+        val readerThread = Thread {
+            readLines(process) { line ->
+                synchronized(output) { output.append(line).append('\n') }
+            }
+        }.apply { isDaemon = true; start() }
+        val finished = process.waitFor(timeoutSeconds, TimeUnit.SECONDS)
+        if (!finished) {
+            process.destroy()
+            readerThread.join(1000)
+            return ProcessResult(-2, "The command timed out after $timeoutSeconds seconds.")
+        }
+        readerThread.join(3000)
+        return ProcessResult(process.exitValue(), synchronized(output) { output.toString() }.trim())
+    }
+
+    /**
+     * Runs a tool while streaming lines. The caller owns cancellation: it can destroy the process
+     * returned by [openProcess]. Prefer [runStreaming] if blocking in the current coroutine is fine.
+     */
+    fun runStreaming(args: List<String>, onLine: (String) -> Unit): ProcessResult {
+        val process = startProcess(args)
+        readLines(process, onLine)
+        val exit = process.waitFor()
+        return ProcessResult(exit, "")
+    }
+
+    fun openProcess(args: List<String>): Process = startProcess(args)
+
+    private const val LINKER = "/system/bin/linker64"
+
+    /** Streams merged stdout/stderr of an already opened process until it closes. */
+    fun consumeOutput(process: Process, onLine: (String) -> Unit) {
+        readLines(process, onLine)
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Identification
+    // -----------------------------------------------------------------------------------------
+
+    /** Runs mkvmerge -J and, for Matroska files, also reads the mkvinfo tree and attachment IDs. */
+    fun inspect(path: String, fallbackName: String, fallbackSize: Long? = null): Inspection {
+        if (!hasTool(CommandBuilder.MKVMERGE)) {
+            throw EngineException("The native mkvmerge engine is not available on this device.")
+        }
+        val identify = runBlockingCommand(listOf(CommandBuilder.MKVMERGE, "-J", path), timeoutSeconds = 60)
+        val json = IdentificationParser.extractJsonObject(identify.output)
+            ?: throw EngineException(
+                when (identify.output.lineSequence().firstOrNull { it.isNotBlank() }?.trim()) {
+                    null -> "mkvmerge returned no identification data."
+                    else -> identify.output.lineSequence().first { it.isNotBlank() }.trim()
+                },
+                identify.output,
+            )
+        val parsed = try {
+            IdentificationParser.parse(json, fallbackName, fallbackSize)
+        } catch (e: Exception) {
+            throw EngineException("Could not read the identification result: ${e.message}", identify.output)
+        }
+
+        var info = parsed
+        var tree: String? = null
+        var treeError: String? = null
+
+        if (parsed.isMatroska) {
+            // mkvmerge -i lists attachment IDs in the same numbering that mkvextract expects.
+            val plain = runBlockingCommand(listOf(CommandBuilder.MKVMERGE, "-i", path), timeoutSeconds = 60)
+            val attachmentIds = Regex("^Attachment ID (\\d+):.*$", RegexOption.MULTILINE)
+                .findAll(plain.output)
+                .mapNotNull { it.groupValues[1].toIntOrNull() }
+                .toList()
+            if (attachmentIds.isNotEmpty() && attachmentIds.size == parsed.attachments.size) {
+                info = parsed.copy(
+                    attachments = parsed.attachments.mapIndexed { index, attachment ->
+                        attachment.copy(extractId = attachmentIds[index])
+                    },
+                )
+            }
+
+            if (hasTool(CommandBuilder.MKVINFO)) {
+                val infoResult = runBlockingCommand(listOf(CommandBuilder.MKVINFO, path), timeoutSeconds = 90)
+                val text = infoResult.output.trim()
+                if (text.isNotEmpty()) tree = text
+                if (infoResult.exitCode != 0) {
+                    treeError = text.lineSequence().lastOrNull { it.isNotBlank() }?.trim()
+                        ?: "mkvinfo exited with code ${infoResult.exitCode}."
+                }
+            } else {
+                treeError = "mkvinfo is not bundled on this device."
+            }
+        } else {
+            treeError = "The element tree is only available for Matroska and WebM files."
+        }
+        return Inspection(info, tree, treeError)
+    }
+
+    /** Runs only mkvmerge -J. Used for quick analysis of source files. */
+    fun identify(path: String, fallbackName: String, fallbackSize: Long? = null): Identification =
+        inspect(path, fallbackName, fallbackSize).info
+}
