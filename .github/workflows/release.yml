@@ -183,10 +183,9 @@ jobs:
             exit 1
           }
           cat "$RUNNER_TEMP/apksigner.txt"
-          if ! grep -qE 'Verified using v2 scheme.*: true' "$RUNNER_TEMP/apksigner.txt"; then
-            echo "::error::The APK has no v2 signature."
-            exit 1
-          fi
+          # apksigner checks the APK with the strongest scheme it finds, so only
+          # the v3 line reads true when a v3 signature is present. minSdk is 28,
+          # so a v3 signature is enough for every supported device.
           if ! grep -qE 'Verified using v3 scheme.*: true' "$RUNNER_TEMP/apksigner.txt"; then
             echo "::error::The APK has no v3 signature."
             exit 1
