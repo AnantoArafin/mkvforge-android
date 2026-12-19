@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased — license compliance and a signed release pipeline
+## v1.0.11 — Bug fixes, notification prompt and the signed release pipeline
+
+- Fixed the notification prompt so it shows on the first launch.
+  - The app now shows the one-time **Allow notifications** question on the first launch after install or upgrade, on every Android version.
+  - The "already shown" flag is saved only after you answer **Allow** or **Not now**. Nothing can save the flag before you see the dialog.
+- Fixed the notification text in Developer mode. The warning under the core update checker now goes away or comes back at once when you change the notification permission, also when you change it in Android settings and return to the app.
+- Fixed the spacing on the Inspect, Extract and Edit tabs. The title and the main card now have the same space below the top bar as Home and Mux.
+- Added the Settings button to the top bar of every tab. You can open Settings from Home, Mux, Inspect, Extract and Edit.
 
 - Every source file now carries an `SPDX-License-Identifier: GPL-2.0-or-later` header and the copyright line.
 - Added `LICENSES/` with the full text of every license used by the app and the bundled libraries: GPL-2.0, GPL-3.0, LGPL-2.1, LGPL-3.0, Apache-2.0, BSD-2-Clause, BSD-3-Clause, BSL-1.0, MIT, Zlib, Unicode-3.0 and the LLVM exception.
@@ -11,7 +18,7 @@
 - Added `scripts/make-source-bundle.sh`, which builds `MKVForge-source-<tag>.tar.gz` with the app source, the upstream MKVToolNix source, the pinned Termux recipes and a manifest with SHA-256 values.
 - Added `.github/workflows/release.yml`. A `v*` tag now builds, signs, checks and publishes the APK, the source bundle and `SHA256SUMS`. The workflow has two jobs: an unsigned build job with no secrets, and a signing job that has the `release` environment secrets but does not check out the repository. A tag with a `-` in it becomes a pre-release.
 - Gradle never signs a release build. `:app:assembleRelease` always writes an unsigned APK and reads no keystore and no environment variable, so local and CI builds never need a secret.
-- The app now asks for notification permission on the first launch, with a short explanation and an **Allow** or **Not now** choice. The question is not asked again. Android 12 and older need no permission, so the app skips it there.
+- The app now asks for notification permission on the first launch, with a short explanation and an **Allow** or **Not now** choice. The question is not asked again.
 - Added `RELEASE_CHECKLIST.md` and `RELEASES_CLEANUP.md`.
 
 ## v1.0.10 — New project name and clear license notices
