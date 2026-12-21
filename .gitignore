@@ -24,3 +24,6 @@ gh_token.txt
 keystore.properties
 release/**/*.apk
 !release/.gitkeep
+
+__pycache__/
+*.pyc

@@ -111,6 +111,14 @@ The license texts in [`LICENSES/`](LICENSES) are the standard texts. The copyrig
 
 The exact copyright lines are in each upstream source tree and in the pinned Termux recipes. This list names the holders and does not replace those notices.
 
+## Third-party code inside Qt
+
+Qt 6 Core contains small third-party components with their own notices (for example forkfd, TinyCBOR, and Unicode and timezone data). The Qt Company lists them with their licenses in "Licenses Used in Qt" and "Qt Attributions" at <https://doc.qt.io/qt-6/licenses-used-in-qt.html>. Those notices apply to `libQt6Core.so`, and the matching source is in the Qt source tarball named above.
+
+## Trademarks
+
+MKVToolNix, Matroska, Termux, Android, Qt and all other product names are trademarks of their respective owners. They are used here only to say what the app works with. MKV Forge is not affiliated with, endorsed by or sponsored by any of them.
+
 ## App dependencies and build tools
 
 These are linked into the app code. All are licensed under Apache-2.0 (`LICENSES/Apache-2.0.txt`). Where a dependency ships a NOTICE file, it stays with that dependency.
