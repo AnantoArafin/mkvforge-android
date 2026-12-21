@@ -8,6 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.mkvforge.mobile.model.RecentFile
 import org.mkvforge.mobile.model.ThemeMode
+import org.mkvforge.mobile.model.ThemePalette
 
 class AppPreferences(context: Context) {
 
@@ -17,6 +18,38 @@ class AppPreferences(context: Context) {
         get() = runCatching { ThemeMode.valueOf(prefs.getString(KEY_THEME, ThemeMode.System.name) ?: ThemeMode.System.name) }
             .getOrDefault(ThemeMode.System)
         set(value) = prefs.edit().putString(KEY_THEME, value.name).apply()
+
+    var palette: ThemePalette
+        get() = runCatching { ThemePalette.valueOf(prefs.getString(KEY_PALETTE, ThemePalette.Slate.name) ?: ThemePalette.Slate.name) }
+            .getOrDefault(ThemePalette.Slate)
+        set(value) = prefs.edit().putString(KEY_PALETTE, value.name).apply()
+
+    /** Material You colors from the Android wallpaper. */
+    var dynamicColor: Boolean
+        get() = prefs.getBoolean(KEY_DYNAMIC_COLOR, false)
+        set(value) = prefs.edit().putBoolean(KEY_DYNAMIC_COLOR, value).apply()
+
+    /** Lite mode: less visual effects and simpler animations. */
+    var liteMode: Boolean
+        get() = prefs.getBoolean(KEY_LITE_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_LITE_MODE, value).apply()
+
+    var notificationsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, value).apply()
+
+    var autoCheckAppUpdates: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_APP_UPDATES, true)
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_APP_UPDATES, value).apply()
+
+    var lastNotifiedAppVersion: String?
+        get() = prefs.getString(KEY_LAST_NOTIFIED_APP_VERSION, null)
+        set(value) = prefs.edit().putString(KEY_LAST_NOTIFIED_APP_VERSION, value).apply()
+
+    /** Use the chosen output folder for every export without asking again. */
+    var defaultFolderEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DEFAULT_FOLDER, true)
+        set(value) = prefs.edit().putBoolean(KEY_DEFAULT_FOLDER, value).apply()
 
     var destinationTreeUri: String?
         get() = prefs.getString(KEY_TREE_URI, null)
@@ -98,6 +131,13 @@ class AppPreferences(context: Context) {
 
     companion object {
         private const val KEY_THEME = "theme_mode"
+        private const val KEY_PALETTE = "theme_palette"
+        private const val KEY_DYNAMIC_COLOR = "dynamic_color"
+        private const val KEY_LITE_MODE = "lite_mode"
+        private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
+        private const val KEY_AUTO_APP_UPDATES = "auto_app_updates"
+        private const val KEY_LAST_NOTIFIED_APP_VERSION = "last_notified_app_version"
+        private const val KEY_DEFAULT_FOLDER = "default_folder_enabled"
         private const val KEY_TREE_URI = "destination_tree_uri"
         private const val KEY_TREE_LABEL = "destination_tree_label"
         private const val KEY_RECENTS = "recent_files"

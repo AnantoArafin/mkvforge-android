@@ -1,5 +1,49 @@
 # Changelog
 
+## v2.0.0 — New Lab workspace, four tabs and FFmpeg conversion
+
+- **New four-tab layout: Home, Lab, Inspect and Settings.**
+  - The old Mux, Edit and Extract tabs are now one **Lab** workspace with its own sub-tabs.
+  - Settings is a full tab now. The gear button on other tabs is gone.
+- **Lab: mux, edit and extract in one place.**
+  - Sub-tabs: **Tracks**, **Metadata**, **Chapters & extras**, **Output** and **Extract**.
+  - **Tracks**: an input-files card to add or remove files, tick boxes to keep or drop each track, and a drag handle to change the output track order. **All** and **None** buttons select or clear all tracks at once, and each file has its own controls too.
+  - Track name, language, default and forced flags are edited right on the track card.
+  - **Metadata**: segment title, keep-from-source toggles, global tags file and extra mkvmerge arguments.
+  - **Chapters & extras**: edit the chapter list (titles and times), pick a chapter file, and add or remove attachments.
+  - **Output**: output name, container format, split and destination, with a live command preview.
+  - **Extract**: the old Extract screen now lives in the Lab. The Inspect tab also has an **Extract** shortcut.
+- **Output format follows MKVToolNix rules.**
+  - **Auto** is the default. It picks **MKV** when a video track is kept, **MKA** when only audio is kept, and **MKS** when only subtitles remain.
+  - You can also pick WebM, MKA, MKS, MK3D, or MP4, MOV, MPEG-TS, M4A, AVI, FLV and Ogg. Typing an extension like `.mp4` in the output name also picks that format.
+- **Bundled light FFmpeg 7.1 (LGPL-2.1-or-later).**
+  - Import a non-Matroska file (MP4, MOV, AVI, TS and more): FFmpeg makes a Matroska working copy first, then Lab, Inspect and Extract work on it.
+  - Export to MP4, MOV, MPEG-TS, M4A, AVI, FLV or Ogg: mkvmerge writes a Matroska file, then FFmpeg moves the streams into the new container. Video and audio are copied, never re-encoded. Text subtitles are converted to mov_text for MP4 and MOV.
+  - The FFmpeg build has no video or audio encoders, so it stays small (about 4 MB). Its build script is `scripts/build-ffmpeg.sh`, and its source is part of the source bundle.
+- **Inspect reorganized by category.**
+  - New sub-tabs: **General**, **Video**, **Audio**, **Subtitles**, **Chapters & extras** and **Element tree**.
+  - Each track of a type is shown as its own card, so files with many tracks stay readable. Chapters and attachments share one tab.
+  - **Use in Lab** replaces the old Edit header button.
+- **Settings rebuilt with sub-tabs: Appearance, General, Notifications, Updates, Engine and About.**
+  - **Appearance**: theme mode, **Material You** colors (Android 12+), six colour palettes, and **Lite mode**.
+  - **Lite mode** turns off the background glow, gradient hero, colour fades and screen slide animations for a lighter load.
+  - **General**: a **Use this folder as default** switch with the output folder row right below it. When it is on, exports save straight there and skip the folder question.
+  - **Notifications**: a push notification switch. If Android has notifications blocked, the switch opens Android's notification settings. It also has a **Disable battery optimization** button for long jobs with the screen off.
+  - **Updates**: a built-in app update checker. It reads the latest GitHub release of MKV Forge, shows if a new version exists, and opens the release page. You can also turn off the check at start.
+  - **About**: cleaned up and matched to the repo. The profile picture, owner row and repository button are gone. **Report issue** opens the GitHub Issues page, and **Licenses** sits next to it in the same row.
+- **Job result window.**
+  - When a job finishes, a full window opens inside the app. It shows success or failure, the time it took, the saved files, and the full log.
+  - Failed jobs show the log in red. You can copy the log or save it as a `.txt` file.
+- **System notifications without an app-made prompt.**
+  - The old first-launch **Allow notifications** dialog is gone. The app asks Android directly when a job needs permission.
+  - A finished, failed or cancelled job posts a high-priority system notification that pops up by itself.
+- **Screen-off jobs.**
+  - Jobs now hold a partial wake lock while they run, together with the foreground service, so they keep going when the screen is off.
+- **Tablets and landscape.**
+  - On wide screens the tab bar becomes a side rail, and the content is centred with a maximum width.
+- **App frame.**
+  - The whole app now has a small padding and rounded screen corners.
+
 ## v1.0.12 — License and source fixes
 
 - Corrected the license notices.

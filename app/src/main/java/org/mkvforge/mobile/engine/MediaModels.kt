@@ -15,6 +15,8 @@ data class EngineStatus(
     val tools: Map<String, String> = emptyMap(),
     val message: String? = null,
     val abi: String = "",
+    val ffmpegReady: Boolean = false,
+    val ffmpegVersion: String? = null,
 ) {
     val toolCount: Int get() = tools.size
 }

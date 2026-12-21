@@ -5,19 +5,17 @@ package org.mkvforge.mobile.ui
 
 enum class AppDestination(val label: String) {
     Home("Home"),
-    Mux("Mux"),
+    Lab("Lab"),
     Inspect("Inspect"),
-    Extract("Extract"),
-    Edit("Edit"),
+    Settings("Settings"),
 
     ;
 
     val eyebrow: String
         get() = when (this) {
             Home -> "Matroska workbench"
-            Mux -> "Multiplexer"
+            Lab -> "Mux · edit · extract"
             Inspect -> "File inspector"
-            Extract -> "Lossless demuxer"
-            Edit -> "Header & chapters"
+            Settings -> "App settings"
         }
 }

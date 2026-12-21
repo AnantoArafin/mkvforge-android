@@ -27,7 +27,7 @@ Source code: <https://github.com/AnantoArafin/mkvforge-android>
 The APK is a collection of separately licensed parts:
 
 - **App code** (Kotlin, including the AndroidX, Jetpack Compose and Kotlin libraries it links): the MKV Forge source is GPL-2.0-or-later. Because it is linked with Apache-2.0 libraries, the compiled app is distributed under GPL-3.0-or-later terms.
-- **Native tools and libraries** (the `lib*.so` files): separate programs and libraries. The app starts the tools as child processes and they load the libraries from the app's own folder. Each keeps its own license, listed below. The MKVToolNix tools are distributed here under GPL-2.0.
+- **Native tools and libraries** (the `lib*.so` files): separate programs and libraries. The app starts the tools as child processes and they load the libraries from the app's own folder. Each keeps its own license, listed below. The MKVToolNix tools are distributed here under GPL-2.0. The bundled FFmpeg program (`libffmpeg.so`) is under LGPL-2.1-or-later.
 
 Nothing in this notice relicenses any component.
 
@@ -139,9 +139,20 @@ The source code for every GPL and LGPL component in a release is available:
 
 The app is distributed on the same GitHub repository that holds this source and notice, so the source is available from the same place as the binary.
 
+## Bundled FFmpeg command line tool
+
+The bundled `libffmpeg.so` is FFmpeg version 7.1 for aarch64, built as a static executable from the official FFmpeg source:
+
+- Source: <https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz>
+- SHA-256 of that source file: `40973d44970dbc83ef302b0609f2e74982be2d85916dd2ee7472d30678a7abe6`
+- License: LGPL-2.1-or-later. The build has no GPL or nonfree parts and no video or audio encoders. It only copies streams between containers and converts text subtitles. The build flags are in `scripts/build-ffmpeg.sh`.
+- License text: [`LICENSES/LGPL-2.1.txt`](LICENSES/LGPL-2.1.txt).
+
+The FFmpeg source is also part of every source bundle (`MKVForge-source-vX.Y.Z.tar.gz`), under `upstream/libraries/`.
+
 ## Replacing LGPL libraries
 
-The LGPL libraries that the app uses (Qt 6 Core, libebml, libmatroska, glib, libiconv, libgmp) ship as separate `.so` files in `app/src/main/jniLibs/arm64-v8a/`. The app does not restrict replacement of these libraries.
+The LGPL libraries that the app uses (Qt 6 Core, libebml, libmatroska, glib, libiconv, libgmp and the FFmpeg program `libffmpeg.so`) ship as separate `.so` files in `app/src/main/jniLibs/arm64-v8a/`. The app does not restrict replacement of these libraries.
 
 To use a modified library:
 
@@ -155,12 +166,13 @@ To use a modified library:
 
 MKV Forge has no analytics, no ads and no tracking. The app does not collect or send personal data.
 
-The app holds the `INTERNET` permission for two requests only:
+The app holds the `INTERNET` permission for these requests only:
 
-1. In **Developer mode**, the core update check reads the public tag list of the MKVToolNix project from the Codeberg API (`https://codeberg.org/api/v1/repos/mbunkus/mkvtoolnix/tags`). It sends no data about you or your files.
-2. The About section loads the project owner's GitHub profile picture from `https://github.com/AnantoArafin.png`. It sends no data about you or your files.
+1. The app update checker reads the latest release of MKV Forge from the GitHub API (`https://api.github.com/repos/AnantoArafin/mkvforge-android/releases/latest`). You can turn it off in **Settings → Updates**. It sends no data about you or your files.
+2. In **Developer mode**, the core update check reads the public tag list of the MKVToolNix project from the Codeberg API (`https://codeberg.org/api/v1/repos/mbunkus/mkvtoolnix/tags`). It sends no data about you or your files.
+3. **Report issue** and the release page buttons open a GitHub web page in your browser.
 
-All other work (mux, inspect, extract, edit) happens on the device and needs no network.
+All other work (mux, inspect, extract, edit, convert) happens on the device and needs no network.
 
 ## Verifying a release
 

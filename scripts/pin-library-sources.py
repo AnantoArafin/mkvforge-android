@@ -12,6 +12,8 @@
 # Then commit scripts/library-sources.txt.
 #
 # Output lines: package <TAB> url <TAB> sha256 <TAB> file name
+# The FFmpeg tarball (used by scripts/build-ffmpeg.sh) is pinned here too,
+# because it does not come from a Termux recipe.
 
 import fnmatch
 import hashlib
@@ -154,6 +156,13 @@ def main() -> int:
         print("Nothing written. Fix the failed packages (add them to the file by hand) and run again.",
               file=sys.stderr)
         return 1
+    # FFmpeg comes from ffmpeg.org, not Termux, so it is pinned here by hand.
+    # Keep it in step with scripts/build-ffmpeg.sh and NOTICE.md.
+    lines.append(
+        "ffmpeg\thttps://ffmpeg.org/releases/ffmpeg-7.1.tar.xz\t"
+        "40973d44970dbc83ef302b0609f2e74982be2d85916dd2ee7472d30678a7abe6\t"
+        "ffmpeg-7.1.tar.xz"
+    )
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {OUT}", file=sys.stderr)
     return 0

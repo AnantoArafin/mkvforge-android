@@ -51,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,49 +80,73 @@ import org.mkvforge.mobile.ui.theme.Tangerine
 
 val ScreenHorizontalPadding: Dp = 20.dp
 
+/** True on wide screens such as tablets and phones in landscape. */
+val LocalWideLayout = staticCompositionLocalOf { false }
+
+/** Extra space to leave under floating action bars for the bottom navigation bar. */
+val LocalBottomDockInset = androidx.compose.runtime.staticCompositionLocalOf { 98.dp }
+
 @Composable
 fun AppBackground(content: @Composable BoxScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val dark = org.mkvforge.mobile.ui.theme.LocalMkvDarkTheme.current
-    val base = Brush.verticalGradient(
-        listOf(
-            colors.background,
-            colors.surfaceContainerLow.copy(alpha = 0.92f),
-            colors.background,
-        ),
-    )
+    val lite = org.mkvforge.mobile.ui.theme.LocalLiteMode.current
+    val base = if (lite) {
+        Brush.verticalGradient(listOf(colors.background, colors.background))
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                colors.background,
+                colors.surfaceContainerLow.copy(alpha = 0.92f),
+                colors.background,
+            ),
+        )
+    }
+    // A thin frame around the whole app with rounded screen corners.
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(base),
+            .background(colors.surfaceContainerLowest),
     ) {
-        Canvas(modifier = Modifier.fillMaxWidth().height(420.dp).align(Alignment.TopEnd)) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(
-                        colors.primary.copy(alpha = if (dark) 0.15f else 0.22f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.95f, size.height * 0.05f),
-                    radius = size.width * 0.72f,
-                ),
-                radius = size.width * 0.72f,
-                center = Offset(size.width * 0.95f, size.height * 0.05f),
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(
-                        colors.tertiary.copy(alpha = if (dark) 0.10f else 0.16f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.05f, size.height * 0.45f),
-                    radius = size.width * 0.52f,
-                ),
-                radius = size.width * 0.52f,
-                center = Offset(size.width * 0.05f, size.height * 0.45f),
-            )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(6.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(base),
+        ) {
+            if (!lite) {
+                Canvas(modifier = Modifier.fillMaxWidth().height(420.dp).align(Alignment.TopEnd)) {
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(
+                                colors.primary.copy(alpha = if (dark) 0.15f else 0.22f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(size.width * 0.95f, size.height * 0.05f),
+                            radius = size.width * 0.72f,
+                        ),
+                        radius = size.width * 0.72f,
+                        center = Offset(size.width * 0.95f, size.height * 0.05f),
+                    )
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            listOf(
+                                colors.tertiary.copy(alpha = if (dark) 0.10f else 0.16f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(size.width * 0.05f, size.height * 0.45f),
+                            radius = size.width * 0.52f,
+                        ),
+                        radius = size.width * 0.52f,
+                        center = Offset(size.width * 0.05f, size.height * 0.45f),
+                    )
+                }
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
+                content()
+            }
         }
-        content()
     }
 }
 
@@ -395,16 +420,13 @@ fun PillTabs(
             .padding(horizontal = ScreenHorizontalPadding),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val lite = org.mkvforge.mobile.ui.theme.LocalLiteMode.current
         tabs.forEachIndexed { index, tab ->
             val selected = index == selectedIndex
-            val container by animateColorAsState(
-                targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
-                label = "pillContainer",
-            )
-            val content by animateColorAsState(
-                targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                label = "pillContent",
-            )
+            val targetContainer = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh
+            val targetContent = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+            val container = if (lite) targetContainer else animateColorAsState(targetContainer, label = "pillContainer").value
+            val content = if (lite) targetContent else animateColorAsState(targetContent, label = "pillContent").value
             Surface(
                 onClick = { onSelect(index) },
                 shape = CircleShape,
@@ -683,3 +705,32 @@ fun WorkbenchCard(
 }
 
 fun sizeToCorner(size: Dp): CornerRadius = CornerRadius(size.value * 0.31f)
+
+/** A settings row with an icon, a title, a subtitle and a switch. */
+@Composable
+fun ToggleRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(19.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+}

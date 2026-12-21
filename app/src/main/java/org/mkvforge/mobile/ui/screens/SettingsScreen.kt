@@ -1,0 +1,923 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 AnantoArafin
+
+package org.mkvforge.mobile.ui.screens
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.ColorLens
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
+import org.mkvforge.mobile.BuildConfig
+import org.mkvforge.mobile.engine.CommandBuilder
+import org.mkvforge.mobile.engine.EngineStatus
+import org.mkvforge.mobile.model.ThemeMode
+import org.mkvforge.mobile.model.ThemePalette
+import org.mkvforge.mobile.ui.AppUpdateUiState
+import org.mkvforge.mobile.ui.CoreUpdateUiState
+import org.mkvforge.mobile.ui.LogRecorderUiState
+import org.mkvforge.mobile.ui.StressUiState
+import org.mkvforge.mobile.ui.components.Banner
+import org.mkvforge.mobile.ui.components.DestinationRow
+import org.mkvforge.mobile.ui.components.LocalBottomDockInset
+import org.mkvforge.mobile.ui.components.LocalWideLayout
+import org.mkvforge.mobile.ui.components.PillTabs
+import org.mkvforge.mobile.ui.components.ScreenHeader
+import org.mkvforge.mobile.ui.components.ScreenHorizontalPadding
+import org.mkvforge.mobile.ui.components.SectionHeader
+import org.mkvforge.mobile.ui.components.ToggleRow
+import org.mkvforge.mobile.ui.components.WorkbenchCard
+import org.mkvforge.mobile.ui.theme.Tangerine
+import org.mkvforge.mobile.updates.AppUpdateChecker
+import org.mkvforge.mobile.updates.CoreUpdateChecker
+
+private val SETTINGS_TABS = listOf("Appearance", "General", "Notifications", "Updates", "Engine", "About")
+private const val DEVELOPER_MODE_TAPS = 7
+
+@Composable
+fun SettingsScreen(
+    tab: Int,
+    onSetTab: (Int) -> Unit,
+    engine: EngineStatus,
+    stress: StressUiState,
+    logRecorder: LogRecorderUiState,
+    themeMode: ThemeMode,
+    palette: ThemePalette,
+    dynamicColor: Boolean,
+    liteMode: Boolean,
+    destinationSet: Boolean,
+    destinationLabel: String,
+    defaultFolderEnabled: Boolean,
+    notificationsAllowed: Boolean,
+    notificationsEnabled: Boolean,
+    batteryOptimized: Boolean,
+    developerMode: Boolean,
+    coreUpdate: CoreUpdateUiState,
+    appUpdate: AppUpdateUiState,
+    autoCheckAppUpdates: Boolean,
+    onSetTheme: (ThemeMode) -> Unit,
+    onSetPalette: (ThemePalette) -> Unit,
+    onSetDynamicColor: (Boolean) -> Unit,
+    onSetLiteMode: (Boolean) -> Unit,
+    onSetDefaultFolder: (Boolean) -> Unit,
+    onChooseDestination: () -> Unit,
+    onClearStaging: () -> Unit,
+    onSetNotificationsEnabled: (Boolean) -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onDisableBatteryOptimization: () -> Unit,
+    onCheckAppUpdates: () -> Unit,
+    onSetAutoCheckAppUpdates: (Boolean) -> Unit,
+    onRefreshEngine: () -> Unit,
+    onRunStressTest: () -> Unit,
+    onEnableDeveloperMode: () -> Unit,
+    onDisableDeveloperMode: () -> Unit,
+    onCheckCoreUpdates: () -> Unit,
+    onSendTestNotification: () -> Unit,
+    onStartLogRecording: () -> Unit,
+    onStopLogRecording: () -> Unit,
+    onSaveLogTxt: () -> Unit,
+) {
+    val bottomInset = LocalBottomDockInset.current
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 16.dp, bottom = bottomInset + 28.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        item {
+            Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)) {
+                ScreenHeader(title = "Settings", subtitle = "Look, jobs, notifications, updates and the native engine.")
+                Spacer(Modifier.height(14.dp))
+            }
+        }
+        item { PillTabs(tabs = SETTINGS_TABS, selectedIndex = tab, onSelect = onSetTab) }
+        item { Spacer(Modifier.height(14.dp)) }
+        item {
+            Column(
+                modifier = Modifier.padding(horizontal = ScreenHorizontalPadding),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                when (tab) {
+                    0 -> AppearanceTab(
+                        themeMode = themeMode,
+                        palette = palette,
+                        dynamicColor = dynamicColor,
+                        liteMode = liteMode,
+                        onSetTheme = onSetTheme,
+                        onSetPalette = onSetPalette,
+                        onSetDynamicColor = onSetDynamicColor,
+                        onSetLiteMode = onSetLiteMode,
+                    )
+                    1 -> GeneralTab(
+                        destinationSet = destinationSet,
+                        destinationLabel = destinationLabel,
+                        defaultFolderEnabled = defaultFolderEnabled,
+                        onSetDefaultFolder = onSetDefaultFolder,
+                        onChooseDestination = onChooseDestination,
+                        onClearStaging = onClearStaging,
+                    )
+                    2 -> NotificationsTab(
+                        notificationsAllowed = notificationsAllowed,
+                        notificationsEnabled = notificationsEnabled,
+                        batteryOptimized = batteryOptimized,
+                        onSetNotificationsEnabled = onSetNotificationsEnabled,
+                        onOpenNotificationSettings = onOpenNotificationSettings,
+                        onDisableBatteryOptimization = onDisableBatteryOptimization,
+                    )
+                    3 -> UpdatesTab(
+                        appUpdate = appUpdate,
+                        autoCheckAppUpdates = autoCheckAppUpdates,
+                        onCheckAppUpdates = onCheckAppUpdates,
+                        onSetAutoCheckAppUpdates = onSetAutoCheckAppUpdates,
+                    )
+                    4 -> EngineTab(
+                        engine = engine,
+                        stress = stress,
+                        logRecorder = logRecorder,
+                        onRefreshEngine = onRefreshEngine,
+                        onRunStressTest = onRunStressTest,
+                        onStartLogRecording = onStartLogRecording,
+                        onStopLogRecording = onStopLogRecording,
+                        onSaveLogTxt = onSaveLogTxt,
+                    )
+                    else -> AboutTab(
+                        developerMode = developerMode,
+                        coreUpdate = coreUpdate,
+                        notificationsAllowed = notificationsAllowed,
+                        onEnableDeveloperMode = onEnableDeveloperMode,
+                        onDisableDeveloperMode = onDisableDeveloperMode,
+                        onCheckCoreUpdates = onCheckCoreUpdates,
+                        onSendTestNotification = onSendTestNotification,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Appearance
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun AppearanceTab(
+    themeMode: ThemeMode,
+    palette: ThemePalette,
+    dynamicColor: Boolean,
+    liteMode: Boolean,
+    onSetTheme: (ThemeMode) -> Unit,
+    onSetPalette: (ThemePalette) -> Unit,
+    onSetDynamicColor: (Boolean) -> Unit,
+    onSetLiteMode: (Boolean) -> Unit,
+) {
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionHeader(title = "Theme mode", subtitle = "System follows your device light or dark setting")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                ThemeMode.entries.forEach { mode ->
+                    val selected = mode == themeMode
+                    Surface(
+                        onClick = { onSetTheme(mode) },
+                        modifier = Modifier.weight(1f),
+                        shape = CircleShape,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(vertical = 11.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = when (mode) {
+                                    ThemeMode.System -> Icons.Rounded.Speed
+                                    ThemeMode.Light -> Icons.Rounded.LightMode
+                                    ThemeMode.Dark -> Icons.Rounded.DarkMode
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(mode.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionHeader(title = "Material theme", subtitle = "Colors for Material 3 components")
+            ToggleRow(
+                title = "Material You colors",
+                subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    "Use colors from your wallpaper (Android 12 and newer)"
+                } else {
+                    "Needs Android 12 or newer"
+                },
+                icon = Icons.Rounded.ColorLens,
+                checked = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                onChange = onSetDynamicColor,
+            )
+            Text("Palette", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ThemePalette.entries.forEach { item ->
+                    val selected = !dynamicColor && item == palette
+                    Surface(
+                        onClick = {
+                            if (dynamicColor) onSetDynamicColor(false)
+                            onSetPalette(item)
+                        },
+                        shape = CircleShape,
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Palette, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(item.label, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+            if (dynamicColor) {
+                Text(
+                    "Palette colors are paused while Material You colors are on.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ToggleRow(
+                title = "Lite mode",
+                subtitle = "Fewer visual effects and simpler animations for a lighter load",
+                icon = Icons.Rounded.Bolt,
+                checked = liteMode,
+                onChange = onSetLiteMode,
+            )
+            Text(
+                "Lite mode turns off the background glow, gradient hero, card colour fades and screen slide animations.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// General
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun GeneralTab(
+    destinationSet: Boolean,
+    destinationLabel: String,
+    defaultFolderEnabled: Boolean,
+    onSetDefaultFolder: (Boolean) -> Unit,
+    onChooseDestination: () -> Unit,
+    onClearStaging: () -> Unit,
+) {
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ToggleRow(
+                title = "Use this folder as default",
+                subtitle = "Save every export here and skip the folder question",
+                icon = Icons.Rounded.Folder,
+                checked = defaultFolderEnabled,
+                onChange = onSetDefaultFolder,
+            )
+            DestinationRow(
+                label = if (destinationSet) "Output folder · $destinationLabel" else "Choose output folder",
+                sublabel = if (destinationSet) {
+                    if (defaultFolderEnabled) "Exports go straight here. Tap to change the folder." else "Tap to change the folder. You will be asked where to save on export."
+                } else {
+                    "No folder chosen yet"
+                },
+                isSet = destinationSet,
+                onClick = onChooseDestination,
+                tag = "settings_destination",
+            )
+        }
+    }
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Staging storage", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                "Picked files are copied to private staging storage so the native tools get real file paths. Clear it to free space and empty the recent files list.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = onClearStaging) { Text("Clear staged files and history") }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun NotificationsTab(
+    notificationsAllowed: Boolean,
+    notificationsEnabled: Boolean,
+    batteryOptimized: Boolean,
+    onSetNotificationsEnabled: (Boolean) -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onDisableBatteryOptimization: () -> Unit,
+) {
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            ToggleRow(
+                title = "Push notifications",
+                subtitle = when {
+                    !notificationsAllowed -> "Blocked in Android settings. Tap the switch to open them."
+                    notificationsEnabled -> "The system shows a pop-up when a job finishes"
+                    else -> "Job result pop-ups are off"
+                },
+                icon = Icons.Rounded.Notifications,
+                checked = notificationsAllowed && notificationsEnabled,
+                onChange = { wanted ->
+                    if (!notificationsAllowed) onOpenNotificationSettings() else onSetNotificationsEnabled(wanted)
+                },
+            )
+            Text(
+                "MKV Forge asks Android directly when a job needs notification permission. It never shows its own permission dialog.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!notificationsAllowed) {
+                FilledTonalButton(
+                    onClick = onOpenNotificationSettings,
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Text("Open Android notification settings")
+                }
+            }
+        }
+    }
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Run jobs with the screen off", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                if (batteryOptimized) {
+                    "Android may stop long jobs when the screen is off. Turn off battery optimization for MKV Forge so jobs can finish in the background."
+                } else {
+                    "Battery optimization is off for MKV Forge. Jobs keep running while the screen is off."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (batteryOptimized) {
+                FilledTonalButton(
+                    onClick = onDisableBatteryOptimization,
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Icon(Icons.Rounded.BatteryChargingFull, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Disable battery optimization")
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Updates
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun UpdatesTab(
+    appUpdate: AppUpdateUiState,
+    autoCheckAppUpdates: Boolean,
+    onCheckAppUpdates: () -> Unit,
+    onSetAutoCheckAppUpdates: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SectionHeader(title = "App updates", subtitle = "Reads the latest release from GitHub")
+            Text(
+                "Installed version: ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            val status = when {
+                appUpdate.checking -> "Checking the latest version…"
+                appUpdate.error != null -> "Check failed: ${appUpdate.error}"
+                appUpdate.latestVersion != null && appUpdate.updateAvailable -> "New version available: v${appUpdate.latestVersion}"
+                appUpdate.latestVersion != null -> "You have the latest version."
+                else -> "Not checked yet."
+            }
+            Text(
+                status,
+                style = MaterialTheme.typography.bodySmall,
+                color = when {
+                    appUpdate.error != null -> Tangerine
+                    appUpdate.updateAvailable -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            if (appUpdate.updateAvailable && appUpdate.latestVersion != null) {
+                FilledTonalButton(
+                    onClick = { openExternalUrl(context, appUpdate.releaseUrl ?: AppUpdateChecker.RELEASES_PAGE) },
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Open the release page")
+                }
+            }
+            FilledTonalButton(
+                onClick = onCheckAppUpdates,
+                enabled = !appUpdate.checking,
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(if (appUpdate.checking) "Checking…" else "Check for updates")
+            }
+            ToggleRow(
+                title = "Check at start",
+                subtitle = "Look for a new app version when the app opens",
+                icon = Icons.Rounded.SystemUpdate,
+                checked = autoCheckAppUpdates,
+                onChange = onSetAutoCheckAppUpdates,
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Engine
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun EngineTab(
+    engine: EngineStatus,
+    stress: StressUiState,
+    logRecorder: LogRecorderUiState,
+    onRefreshEngine: () -> Unit,
+    onRunStressTest: () -> Unit,
+    onStartLogRecording: () -> Unit,
+    onStopLogRecording: () -> Unit,
+    onSaveLogTxt: () -> Unit,
+) {
+    val context = LocalContext.current
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Native engine", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        when {
+                            engine.ready -> "Ready · ${engine.toolCount} tools · ${engine.abi}"
+                            !engine.checked -> "Checking…"
+                            else -> "Not ready · ${engine.abi}"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (engine.ready) MaterialTheme.colorScheme.primary else Tangerine,
+                    )
+                }
+                IconButton(onClick = onRefreshEngine) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Re-check native engine", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            val toolLabels = listOf(
+                CommandBuilder.MKVMERGE to "mkvmerge · mux and identify",
+                CommandBuilder.MKVINFO to "mkvinfo · element tree",
+                CommandBuilder.MKVEXTRACT to "mkvextract · demux",
+                CommandBuilder.MKVPROPEDIT to "mkvpropedit · edit headers",
+            )
+            toolLabels.forEach { (tool, label) ->
+                val version = engine.tools[tool]
+                EngineToolRow(label = label, version = version)
+            }
+            EngineToolRow(
+                label = "ffmpeg · container convert (stream copy)",
+                version = engine.ffmpegVersion,
+            )
+            if (engine.checked && !engine.ready && engine.message != null) {
+                var copied by remember { mutableStateOf(false) }
+                Banner(engine.message, isError = true)
+                TextButton(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("MKV Forge engine error", engine.message))
+                    copied = true
+                }) {
+                    Text(if (copied) "Error message copied" else "Copy error message")
+                }
+            }
+            TextButton(onClick = onRunStressTest, enabled = engine.ready && !stress.running) {
+                Text(
+                    if (stress.running) {
+                        val progress = stress.progress
+                        if (progress.isNotBlank()) "Running stress test… $progress" else "Running stress test…"
+                    } else {
+                        "Run stress test"
+                    },
+                )
+            }
+            val report = stress.report
+            if (report != null) {
+                var copied by remember { mutableStateOf(false) }
+                Banner(report.asText(), isError = !report.ok)
+                TextButton(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("MKV Forge stress test", report.asText()))
+                    copied = true
+                }) {
+                    Text(if (copied) "Stress result copied" else "Copy stress result")
+                }
+            }
+        }
+    }
+    BugLogSection(
+        log = logRecorder,
+        onStart = onStartLogRecording,
+        onStop = onStopLogRecording,
+        onSaveTxt = onSaveLogTxt,
+    )
+}
+
+@Composable
+private fun EngineToolRow(label: String, version: String?) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .size(9.dp)
+                .clip(CircleShape)
+                .background(if (version != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            if (version != null) {
+                Text(version, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (version != null) {
+            Icon(Icons.Rounded.CheckCircle, contentDescription = "Working", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
+private fun BugLogSection(
+    log: LogRecorderUiState,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onSaveTxt: () -> Unit,
+) {
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Bug report log", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                "Records app activity for 60 seconds. Start a recording, repeat the problem, then copy the log text or save it as a .txt file.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (log.recording) {
+                Text(
+                    "Recording… ${log.secondsLeft} s left · ${log.lineCount} lines",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                TextButton(onClick = onStop) { Text("Stop recording now") }
+            } else {
+                TextButton(onClick = onStart) {
+                    Text(if (log.finished) "Start a new 60-second recording" else "Start 60-second recording")
+                }
+            }
+            if (log.finished && log.text.isNotBlank()) {
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = log.text,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .heightIn(max = 180.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
+                    )
+                }
+                val context = LocalContext.current
+                var copied by remember { mutableStateOf(false) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = {
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        clipboard.setPrimaryClip(ClipData.newPlainText("MKV Forge log", log.text))
+                        copied = true
+                    }) {
+                        Text(if (copied) "Log text copied" else "Copy log text")
+                    }
+                    TextButton(onClick = onSaveTxt) { Text("Save as TXT file") }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// About
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun AboutTab(
+    developerMode: Boolean,
+    coreUpdate: CoreUpdateUiState,
+    notificationsAllowed: Boolean,
+    onEnableDeveloperMode: () -> Unit,
+    onDisableDeveloperMode: () -> Unit,
+    onCheckCoreUpdates: () -> Unit,
+    onSendTestNotification: () -> Unit,
+) {
+    val context = LocalContext.current
+    var versionTaps by remember(developerMode) { mutableIntStateOf(0) }
+    var showLicenses by remember { mutableStateOf(false) }
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("About", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable(enabled = !developerMode) {
+                        versionTaps += 1
+                        if (versionTaps >= DEVELOPER_MODE_TAPS) {
+                            versionTaps = 0
+                            onEnableDeveloperMode()
+                        }
+                    }
+                    .padding(vertical = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    "MKV Forge ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (!developerMode && versionTaps >= 3) {
+                    Text(
+                        "Tap ${DEVELOPER_MODE_TAPS - versionTaps} more times to enable developer mode.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Text(
+                    "Independent app. Not the official MKVToolNix app. Built with AI.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "Engine: MKVToolNix ${CoreUpdateChecker.BUNDLED_CORE_VERSION} (GPL-2.0) and FFmpeg 7.1 (LGPL-2.1-or-later), stream copy only.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    "App code: GNU GPL v2 or later. No ads, no analytics, no tracking.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = { openExternalUrl(context, AppUpdateChecker.ISSUES_PAGE) },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
+                    Text("Report issue", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                    onClick = { showLicenses = true },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f).height(44.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                ) {
+                    Text("Licenses", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+    if (developerMode) {
+        WorkbenchCard {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Developer mode", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Core library update alerts", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    TextButton(onClick = onDisableDeveloperMode) { Text("Turn off") }
+                }
+                Text(
+                    "Bundled core · MKVToolNix ${CoreUpdateChecker.BUNDLED_CORE_VERSION}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                val status = when {
+                    coreUpdate.checking -> "Checking the latest core version…"
+                    coreUpdate.error != null -> "Check failed: ${coreUpdate.error}"
+                    coreUpdate.latestVersion != null -> "Latest core release · v${coreUpdate.latestVersion}"
+                    else -> "Latest core release · not checked yet"
+                }
+                Text(
+                    status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (coreUpdate.error != null) Tangerine else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (coreUpdate.updateAvailable && coreUpdate.latestVersion != null) {
+                    Banner(
+                        "New MKVToolNix core libraries are available: v${coreUpdate.latestVersion}. The app needs a new build with the updated tools and libraries.",
+                        isWarning = false,
+                    )
+                    TextButton(onClick = { openExternalUrl(context, coreUpdate.releaseUrl ?: CoreUpdateChecker.RELEASES_PAGE) }) {
+                        Text("Open core release page")
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onCheckCoreUpdates, enabled = !coreUpdate.checking) {
+                        Text(if (coreUpdate.checking) "Checking…" else "Check for core updates")
+                    }
+                    TextButton(onClick = onSendTestNotification) { Text("Test notification") }
+                }
+                if (!notificationsAllowed) {
+                    Text(
+                        "Notifications are blocked for this app. Allow them so job results and core update alerts can show.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Tangerine,
+                    )
+                }
+            }
+        }
+    }
+    Banner(
+        "MKV Forge is an independent app. It is not the official MKVToolNix app and is not connected to the MKVToolNix project. The app is built with AI; the project owner provides ideas, direction and bug reports.",
+        isWarning = true,
+    )
+    if (showLicenses) {
+        LicensesDialog(onClose = { showLicenses = false })
+    }
+}
+
+@Composable
+private fun LicensesDialog(onClose: () -> Unit) {
+    val context = LocalContext.current
+    val notice = remember {
+        runCatching {
+            val text = context.assets.open("NOTICE.md").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val gpl = context.assets.open("LICENSE").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            text + "\n\n" + gpl
+        }.getOrElse { "The license text could not be read. Open the project repository to read it." }
+    }
+    val licenseNames = remember {
+        runCatching { context.assets.list("licenses")?.sorted().orEmpty() }.getOrDefault(emptyList())
+    }
+    var openLicense by remember { mutableStateOf<String?>(null) }
+    val openText = remember(openLicense) {
+        openLicense?.let { name ->
+            runCatching {
+                context.assets.open("licenses/$name").bufferedReader(Charsets.UTF_8).use { it.readText() }
+            }.getOrElse { "The license text could not be read." }
+        }
+    }
+    Dialog(onDismissRequest = onClose) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    if (openLicense == null) "Licenses and source" else openLicense!!.removeSuffix(".txt"),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(10.dp))
+                Column(modifier = Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    if (openLicense == null) {
+                        Text(
+                            notice,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (licenseNames.isNotEmpty()) {
+                            Spacer(Modifier.height(12.dp))
+                            Text("Full license texts", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                            licenseNames.forEach { name ->
+                                TextButton(onClick = { openLicense = name }) { Text(name.removeSuffix(".txt")) }
+                            }
+                        }
+                    } else {
+                        Text(
+                            openText.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (openLicense != null) {
+                        TextButton(onClick = { openLicense = null }) { Text("Back") }
+                    }
+                    TextButton(onClick = onClose) { Text("Close") }
+                }
+            }
+        }
+    }
+}
+
+private fun openExternalUrl(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}

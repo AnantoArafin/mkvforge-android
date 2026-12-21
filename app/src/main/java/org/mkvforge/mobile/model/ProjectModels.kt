@@ -15,12 +15,70 @@ enum class ThemeMode(val label: String) {
     Dark("Dark"),
 }
 
+enum class ThemePalette(val label: String) {
+    Lime("Lime"),
+    Ocean("Ocean"),
+    Violet("Violet"),
+    Rose("Rose"),
+    Amber("Amber"),
+    Slate("Slate"),
+}
+
 enum class ContainerFormat(val label: String, val extension: String, val mime: String, val blurb: String) {
     MKV("Matroska", "mkv", "video/x-matroska", "The full-featured default container."),
     WEBM("WebM", "webm", "video/webm", "VP8, VP9, AV1, Opus and Vorbis only."),
     MKA("Matroska Audio", "mka", "audio/x-matroska", "Audio-only Matroska container."),
     MKS("Matroska Subtitles", "mks", "application/x-matroska", "Subtitle-only Matroska container."),
     MK3D("Matroska 3D", "mk3d", "video/x-matroska-3d", "Stereoscopic Matroska container."),
+}
+
+/**
+ * Output container for a Lab job. Matroska family containers are written by mkvmerge.
+ * The other formats are written by FFmpeg after mkvmerge makes a Matroska file.
+ */
+enum class ExportFormat(val label: String, val extension: String, val needsFfmpeg: Boolean) {
+    Auto("Auto", "", false),
+    MKV("Matroska", "mkv", false),
+    WEBM("WebM", "webm", false),
+    MKA("MKA", "mka", false),
+    MKS("MKS", "mks", false),
+    MK3D("MK3D", "mk3d", false),
+    MP4("MP4", "mp4", true),
+    MOV("MOV", "mov", true),
+    TS("MPEG-TS", "ts", true),
+    M4A("M4A", "m4a", true),
+    AVI("AVI", "avi", true),
+    FLV("FLV", "flv", true),
+    OGG("Ogg", "ogg", true),
+
+    ;
+
+    /** The Matroska container mkvmerge writes before a possible FFmpeg step, or null. */
+    val matroskaContainer: ContainerFormat?
+        get() = when (this) {
+            MKV -> ContainerFormat.MKV
+            WEBM -> ContainerFormat.WEBM
+            MKA -> ContainerFormat.MKA
+            MKS -> ContainerFormat.MKS
+            MK3D -> ContainerFormat.MK3D
+            else -> null
+        }
+
+    companion object {
+        fun fromExtension(ext: String): ExportFormat? {
+            val clean = ext.trim().lowercase().removePrefix(".")
+            if (clean.isEmpty()) return null
+            return entries.firstOrNull { it != Auto && it.extension == clean }
+        }
+
+        fun fromContainer(container: ContainerFormat): ExportFormat = when (container) {
+            ContainerFormat.MKV -> MKV
+            ContainerFormat.WEBM -> WEBM
+            ContainerFormat.MKA -> MKA
+            ContainerFormat.MKS -> MKS
+            ContainerFormat.MK3D -> MK3D
+        }
+    }
 }
 
 enum class SplitMode(val label: String) {
@@ -95,10 +153,20 @@ data class ExtraFileDraft(
     val name: String,
 )
 
+/** One track in the output order. Track IDs are per source file. */
+@Immutable
+data class TrackRef(val sourceId: String, val trackId: Int)
+
 @Immutable
 data class MuxDraft(
     val sources: List<SourceDraft> = emptyList(),
     val format: ContainerFormat = ContainerFormat.MKV,
+    /** When true, mkvmerge picks the container from the kept tracks: MKV, MKA or MKS. */
+    val autoFormat: Boolean = true,
+    val exportFormat: ExportFormat = ExportFormat.Auto,
+    val trackOrder: List<TrackRef> = emptyList(),
+    /** True when the chapter list in the Lab editor was changed and must be written. */
+    val chaptersDirty: Boolean = false,
     val outputName: String = "",
     val title: String = "",
     val chapterFile: ExtraFileDraft? = null,
@@ -111,14 +179,60 @@ data class MuxDraft(
     val splitValue: String = "",
     val extraArgs: String = "",
 ) {
+    val allTracks: List<Pair<SourceDraft, TrackDraft>>
+        get() = readySources.flatMap { source -> source.tracks.map { source to it } }
+
+    /** All tracks in the output order set in the Lab, with new tracks added at the end. */
+    val orderedTracks: List<Pair<SourceDraft, TrackDraft>>
+        get() {
+            val all = allTracks
+            if (trackOrder.isEmpty()) return all
+            val byKey = all.associateBy { TrackRef(it.first.id, it.second.trackId) }
+            val picked = trackOrder.mapNotNull { byKey[it] }
+            val pickedKeys = picked.map { TrackRef(it.first.id, it.second.trackId) }.toSet()
+            return picked + all.filter { TrackRef(it.first.id, it.second.trackId) !in pickedKeys }
+        }
+
+    /** Resolves the mux container from the kept tracks, following the MKVToolNix rules. */
+    fun autoContainer(): ContainerFormat? {
+        val included = readySources.flatMap { it.tracks }.filter { it.included }
+        if (included.isEmpty()) return null
+        val hasVideo = included.any { it.kind == TrackKind.Video }
+        val hasAudio = included.any { it.kind == TrackKind.Audio }
+        val hasSubtitle = included.any { it.kind == TrackKind.Subtitle }
+        val hasOther = included.any { it.kind == TrackKind.Other }
+        return when {
+            hasVideo || hasOther -> ContainerFormat.MKV
+            hasAudio -> ContainerFormat.MKA
+            hasSubtitle -> ContainerFormat.MKS
+            else -> ContainerFormat.MKV
+        }
+    }
+
+    /** The final output format, after an extension typed in the output name. */
+    val finalExportFormat: ExportFormat
+        get() {
+            val typed = outputName.trim().substringAfterLast('.', "")
+            ExportFormat.fromExtension(typed)?.let { return it }
+            if (exportFormat != ExportFormat.Auto) return exportFormat
+            val container = if (autoFormat) (autoContainer() ?: ContainerFormat.MKV) else format
+            return ExportFormat.fromContainer(container)
+        }
+
+    /** The container mkvmerge writes. Always a Matroska family container. */
+    val resolvedContainer: ContainerFormat
+        get() = finalExportFormat.matroskaContainer
+            ?: if (autoFormat) (autoContainer() ?: ContainerFormat.MKV) else format
+
+    /** True when FFmpeg must convert the Matroska file into the final format. */
+    val needsFfmpeg: Boolean get() = finalExportFormat.needsFfmpeg
+
     val outputFileName: String
         get() {
             val trimmed = outputName.trim().ifBlank { "output" }
-            return if (trimmed.endsWith(".${format.extension}", ignoreCase = true)) {
-                trimmed
-            } else {
-                "${trimmed.substringBeforeLast('.', trimmed)}.${format.extension}"
-            }
+            val extension = finalExportFormat.extension
+            val base = trimmed.substringBeforeLast('.', trimmed).ifBlank { "output" }
+            return "${sanitizeFileName(base)}.$extension"
         }
 
     val readySources: List<SourceDraft> get() = sources.filter { it.isReady && it.info != null }
@@ -135,13 +249,23 @@ data class MuxDraft(
             if (value == null || value <= 0.0) {
                 return if (splitMode == SplitMode.Size) "Enter a split size greater than zero." else "Enter a split duration greater than zero."
             }
+            if (needsFfmpeg) return "Splitting works with Matroska output only."
         }
-        if (format == ContainerFormat.WEBM) {
+        if (resolvedContainer == ContainerFormat.WEBM) {
             val bad = readySources.flatMap { it.tracks }.filter { it.included }.any {
                 it.codec.startsWith("V_") && !(it.codec.startsWith("V_VP8") || it.codec.startsWith("V_VP9") || it.codec.startsWith("V_AV1")) ||
                     it.codec.startsWith("A_") && !(it.codec.startsWith("A_OPUS") || it.codec.startsWith("A_VORBIS"))
             }
             if (bad) return "WebM only accepts VP8, VP9, AV1, Opus and Vorbis tracks."
+        }
+        if (needsFfmpeg) {
+            val hasVideo = readySources.flatMap { it.tracks }.any { it.included && it.kind == TrackKind.Video }
+            val hasAudio = readySources.flatMap { it.tracks }.any { it.included && it.kind == TrackKind.Audio }
+            if (finalExportFormat == ExportFormat.M4A && !hasAudio) return "M4A needs at least one audio track."
+            if (finalExportFormat == ExportFormat.OGG && !hasAudio) return "Ogg needs at least one audio track."
+            if (finalExportFormat in setOf(ExportFormat.MP4, ExportFormat.MOV, ExportFormat.TS, ExportFormat.AVI, ExportFormat.FLV) && !hasVideo && !hasAudio) {
+                return "This format needs a video or audio track."
+            }
         }
         return null
     }

@@ -1,0 +1,1583 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+// Copyright (C) 2026 AnantoArafin
+
+package org.mkvforge.mobile.ui.screens
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SelectAll
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.mkvforge.mobile.engine.CommandBuilder
+import org.mkvforge.mobile.engine.EngineStatus
+import org.mkvforge.mobile.engine.Identification
+import org.mkvforge.mobile.job.JobStatus
+import org.mkvforge.mobile.model.ChapterDraft
+import org.mkvforge.mobile.model.ContainerFormat
+import org.mkvforge.mobile.model.ExportFormat
+import org.mkvforge.mobile.model.MuxDraft
+import org.mkvforge.mobile.model.SourceDraft
+import org.mkvforge.mobile.model.SplitMode
+import org.mkvforge.mobile.model.TrackDraft
+import org.mkvforge.mobile.model.TrackRef
+import org.mkvforge.mobile.model.formatBytes
+import org.mkvforge.mobile.model.formatChapterTimestamp
+import org.mkvforge.mobile.model.formatDuration
+import org.mkvforge.mobile.model.languageLabel
+import org.mkvforge.mobile.model.parseTimeToMs
+import org.mkvforge.mobile.model.trackKind
+import org.mkvforge.mobile.ui.ExtractUiState
+import org.mkvforge.mobile.ui.MuxUiState
+import org.mkvforge.mobile.ui.components.Banner
+import org.mkvforge.mobile.ui.components.CommandPreview
+import org.mkvforge.mobile.ui.components.DestinationRow
+import org.mkvforge.mobile.ui.components.EmptyStateCard
+import org.mkvforge.mobile.ui.components.InfoChip
+import org.mkvforge.mobile.ui.components.LanguagePickerDialog
+import org.mkvforge.mobile.ui.components.LocalBottomDockInset
+import org.mkvforge.mobile.ui.components.PillTabs
+import org.mkvforge.mobile.ui.components.PrimaryActionButton
+import org.mkvforge.mobile.ui.components.ScreenHeader
+import org.mkvforge.mobile.ui.components.ScreenHorizontalPadding
+import org.mkvforge.mobile.ui.components.SectionHeader
+import org.mkvforge.mobile.ui.components.SoftIconButton
+import org.mkvforge.mobile.ui.components.ToggleRow
+import org.mkvforge.mobile.ui.components.TrackKindBadge
+import org.mkvforge.mobile.ui.components.WorkbenchCard
+import org.mkvforge.mobile.ui.components.trackKindColors
+import org.mkvforge.mobile.ui.components.trackKindIcon
+import org.mkvforge.mobile.ui.theme.LocalLiteMode
+
+private val LAB_TABS = listOf("Tracks", "Metadata", "Chapters & extras", "Output", "Extract")
+
+@Composable
+fun LabScreen(
+    state: MuxUiState,
+    engine: EngineStatus,
+    extract: ExtractUiState,
+    extractPlan: List<CommandBuilder.ExtractOutput>,
+    extractPreview: String,
+    destinationUri: String?,
+    destinationLabel: String,
+    runningJob: JobStatus.Running?,
+    onSetTab: (Int) -> Unit,
+    onAddSources: () -> Unit,
+    onRemoveSource: (String) -> Unit,
+    onUpdateDraft: ((MuxDraft) -> MuxDraft) -> Unit,
+    onUpdateTrack: (String, Int, (TrackDraft) -> TrackDraft) -> Unit,
+    onSetAllTracks: (String, Boolean) -> Unit,
+    onSetAllLabTracks: (Boolean) -> Unit,
+    onMoveTrack: (Int, Int) -> Unit,
+    onAddChapterFile: () -> Unit,
+    onRemoveChapterFile: () -> Unit,
+    onAddTags: () -> Unit,
+    onRemoveTags: () -> Unit,
+    onAddAttachments: () -> Unit,
+    onRemoveAttachment: (String) -> Unit,
+    onUpdateChapter: (Int, (ChapterDraft) -> ChapterDraft) -> Unit,
+    onAddChapter: () -> Unit,
+    onRemoveChapter: (Int) -> Unit,
+    onResetChapters: () -> Unit,
+    onChooseDestination: () -> Unit,
+    onStartMux: () -> Unit,
+    onStartExtract: () -> Unit,
+    onCancelJob: () -> Unit,
+    onClearWorkspace: () -> Unit,
+    onCopyCommand: () -> Unit,
+    onPickExtractFile: () -> Unit,
+    onToggleExtractTrack: (Int) -> Unit,
+    onSetAllExtractTracks: (Boolean) -> Unit,
+    onToggleExtractTimestamps: (Int) -> Unit,
+    onToggleExtractAttachment: (Int) -> Unit,
+    onSetExtractChapters: (Boolean) -> Unit,
+    onSetExtractTags: (Boolean) -> Unit,
+) {
+    val draft = state.draft
+    val destinationSet = !destinationUri.isNullOrBlank()
+    val jobRunning = runningJob != null
+    val bottomInset = LocalBottomDockInset.current
+    val previewCommand = remember(draft, state.chapters, destinationLabel) {
+        val base = CommandBuilder.previewMuxCommand(draft, if (destinationSet) destinationLabel else "Destination")
+        if (draft.needsFfmpeg) {
+            base + "\n" + CommandBuilder.previewFfmpegCommand(draft, if (destinationSet) destinationLabel else "Destination")
+        } else base
+    }
+    val dockVisible = state.tab == 4 && extract.info != null || state.tab != 4
+    val dockTitle: String
+    val dockSubtitle: String
+    val dockLabel: String
+    if (state.tab == 4) {
+        dockTitle = "Extract"
+        dockSubtitle = "${extractPlan.size} ${if (extractPlan.size == 1) "output file" else "output files"}"
+        dockLabel = if (jobRunning) "Job running" else "Extract now"
+    } else {
+        dockTitle = "Output"
+        dockSubtitle = draft.outputFileName + " · " + draft.finalExportFormat.label
+        dockLabel = if (jobRunning) "Job running" else "Start job"
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding).padding(top = 16.dp)) {
+                ScreenHeader(
+                    title = "Lab",
+                    subtitle = "Add files, keep or drop tracks, change metadata and export.",
+                    eyebrow = "Mux · edit · extract",
+                    actions = {
+                        if (draft.sources.isNotEmpty() || draft.attachments.isNotEmpty()) {
+                            SoftIconButton(Icons.Rounded.DeleteSweep, "Clear Lab workspace", onClearWorkspace)
+                        }
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
+                PillTabs(tabs = LAB_TABS, selectedIndex = state.tab, onSelect = onSetTab)
+                Spacer(Modifier.height(4.dp))
+            }
+
+            when (state.tab) {
+                0 -> LabTracksTab(
+                    state = state,
+                    engine = engine,
+                    runningJob = runningJob,
+                    bottomInset = bottomInset,
+                    onAddSources = onAddSources,
+                    onRemoveSource = onRemoveSource,
+                    onUpdateTrack = onUpdateTrack,
+                    onSetAllTracks = onSetAllTracks,
+                    onSetAllLabTracks = onSetAllLabTracks,
+                    onMoveTrack = onMoveTrack,
+                    onCancelJob = onCancelJob,
+                )
+                1 -> LabMetadataTab(
+                    draft = draft,
+                    runningJob = runningJob,
+                    bottomInset = bottomInset,
+                    onUpdateDraft = onUpdateDraft,
+                    onAddTags = onAddTags,
+                    onRemoveTags = onRemoveTags,
+                    onCancelJob = onCancelJob,
+                )
+                2 -> LabChaptersExtrasTab(
+                    state = state,
+                    runningJob = runningJob,
+                    bottomInset = bottomInset,
+                    onUpdateDraft = onUpdateDraft,
+                    onAddChapterFile = onAddChapterFile,
+                    onRemoveChapterFile = onRemoveChapterFile,
+                    onAddAttachments = onAddAttachments,
+                    onRemoveAttachment = onRemoveAttachment,
+                    onUpdateChapter = onUpdateChapter,
+                    onAddChapter = onAddChapter,
+                    onRemoveChapter = onRemoveChapter,
+                    onResetChapters = onResetChapters,
+                    onCancelJob = onCancelJob,
+                )
+                3 -> LabOutputTab(
+                    draft = draft,
+                    engine = engine,
+                    previewCommand = previewCommand,
+                    destinationSet = destinationSet,
+                    destinationLabel = destinationLabel,
+                    runningJob = runningJob,
+                    bottomInset = bottomInset,
+                    onUpdateDraft = onUpdateDraft,
+                    onChooseDestination = onChooseDestination,
+                    onCopyCommand = onCopyCommand,
+                    onCancelJob = onCancelJob,
+                )
+                else -> LabExtractTab(
+                    extract = extract,
+                    engine = engine,
+                    plan = extractPlan,
+                    previewCommand = extractPreview,
+                    destinationSet = destinationSet,
+                    destinationLabel = destinationLabel,
+                    runningJob = runningJob,
+                    bottomInset = bottomInset,
+                    onPickFile = onPickExtractFile,
+                    onToggleTrack = onToggleExtractTrack,
+                    onSetAllTracks = onSetAllExtractTracks,
+                    onToggleTimestamps = onToggleExtractTimestamps,
+                    onToggleAttachment = onToggleExtractAttachment,
+                    onSetChapters = onSetExtractChapters,
+                    onSetTags = onSetExtractTags,
+                    onChooseDestination = onChooseDestination,
+                    onCopyCommand = onCopyCommand,
+                    onCancelJob = onCancelJob,
+                )
+            }
+        }
+
+        if (dockVisible) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, bottom = bottomInset),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shadowElevation = if (LocalLiteMode.current) 0.dp else 12.dp,
+                tonalElevation = 2.dp,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(dockTitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            dockSubtitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    PrimaryActionButton(
+                        text = dockLabel,
+                        icon = if (jobRunning) Icons.Rounded.Bolt else Icons.Rounded.PlayArrow,
+                        onClick = {
+                            if (!jobRunning) {
+                                if (state.tab == 4) onStartExtract() else onStartMux()
+                            }
+                        },
+                        enabled = !jobRunning,
+                        height = 48.dp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Shared small cards
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun RunningBanner(job: JobStatus.Running, onCancel: () -> Unit) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("${job.kind.label} · ${job.title}", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(job.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                TextButton(onClick = onCancel) { Text("Cancel") }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (job.progress != null) {
+                LinearProgressIndicator(
+                    progress = { job.progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    drawStopIndicator = {},
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun FlagPill(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = CircleShape,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun AuxFileCard(
+    icon: ImageVector,
+    title: String,
+    emptyText: String,
+    fileName: String?,
+    setText: String,
+    pickLabel: String,
+    changeLabel: String,
+    onPick: () -> Unit,
+    onClear: () -> Unit,
+) {
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.tertiaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.size(21.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+            }
+            if (fileName == null) {
+                Text(emptyText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FilledTonalButton(onClick = onPick, modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(16.dp)) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(pickLabel)
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(fileName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(setText, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = onClear) { Icon(Icons.Rounded.Close, contentDescription = "Remove $title", modifier = Modifier.size(18.dp)) }
+                }
+                TextButton(onClick = onPick) { Text(changeLabel) }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tracks tab: input files, keep/drop, drag to sort
+// ---------------------------------------------------------------------------------------------
+
+private class ReorderState(private val threshold: Float) {
+    var index by mutableIntStateOf(-1)
+    private var accum by mutableFloatStateOf(0f)
+
+    fun start(itemIndex: Int) {
+        index = itemIndex
+        accum = 0f
+    }
+
+    fun drag(deltaY: Float, count: Int, onMove: (Int, Int) -> Unit) {
+        if (index !in 0 until count) return
+        accum += deltaY
+        val step = if (accum > threshold) 1 else if (accum < -threshold) -1 else 0
+        if (step != 0) {
+            val target = (index + step).coerceIn(0, count - 1)
+            if (target != index) {
+                onMove(index, target)
+                index = target
+                accum = 0f
+            }
+        }
+    }
+
+    fun end() {
+        index = -1
+        accum = 0f
+    }
+}
+
+@Composable
+private fun LabTracksTab(
+    state: MuxUiState,
+    engine: EngineStatus,
+    runningJob: JobStatus.Running?,
+    bottomInset: androidx.compose.ui.unit.Dp,
+    onAddSources: () -> Unit,
+    onRemoveSource: (String) -> Unit,
+    onUpdateTrack: (String, Int, (TrackDraft) -> TrackDraft) -> Unit,
+    onSetAllTracks: (String, Boolean) -> Unit,
+    onSetAllLabTracks: (Boolean) -> Unit,
+    onMoveTrack: (Int, Int) -> Unit,
+    onCancelJob: () -> Unit,
+) {
+    val draft = state.draft
+    val rows = draft.orderedTracks
+    val density = LocalDensity.current
+    val thresholdPx = with(density) { 46.dp.toPx() }
+    val reorder = remember { ReorderState(thresholdPx) }
+    val moveTrack by rememberUpdatedState(onMoveTrack)
+    val rowCount by rememberUpdatedState(rows.size)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 10.dp, bottom = bottomInset + 104.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (engine.checked && !engine.ready) {
+            item { Banner(engine.message ?: "The native engine is not ready.", isError = true) }
+        }
+        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob) }
+
+        item {
+            WorkbenchCard {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Input files", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text(
+                                "${draft.sources.size} ${if (draft.sources.size == 1) "file" else "files"} · MP4, MOV, AVI, TS and more are converted to Matroska first",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        FilledTonalButton(onClick = onAddSources, shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
+                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Add files")
+                        }
+                    }
+                    draft.sources.forEachIndexed { index, source ->
+                        SourceRow(
+                            index = index,
+                            source = source,
+                            onRemove = { onRemoveSource(source.id) },
+                        )
+                    }
+                }
+            }
+        }
+
+        if (draft.sources.isEmpty()) {
+            item {
+                EmptyStateCard(
+                    icon = Icons.Rounded.Tune,
+                    title = "Start a Lab job",
+                    body = "Add one or more media files. Keep or drop tracks, drag them into order, rename them and set their language. The same job can also convert to MKV, MP4 and more.",
+                    actionLabel = "Add source files",
+                    onAction = onAddSources,
+                )
+            }
+        } else if (rows.isNotEmpty()) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Tracks · ${rows.count { it.second.included }} of ${rows.size} kept",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            "Drag the handle to change the output order. Tick a track to keep it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = { onSetAllLabTracks(true) }) { Text("All") }
+                    TextButton(onClick = { onSetAllLabTracks(false) }) { Text("None") }
+                }
+            }
+            items(
+                count = rows.size,
+                key = { index ->
+                    val pair = rows[index]
+                    "${pair.first.id}:${pair.second.trackId}"
+                },
+            ) { index ->
+                val pair = rows[index]
+                val source = pair.first
+                val track = pair.second
+                val itemIndex by rememberUpdatedState(index)
+                val handleModifier = Modifier.pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { reorder.start(itemIndex) },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            reorder.drag(dragAmount.y, rowCount) { from, to -> moveTrack(from, to) }
+                        },
+                        onDragEnd = { reorder.end() },
+                        onDragCancel = { reorder.end() },
+                    )
+                }
+                TrackConfigCard(
+                    track = track,
+                    sourceName = source.name,
+                    sourceSummary = "${source.tracks.count { it.included }} of ${source.tracks.size} kept",
+                    dragging = reorder.index == index,
+                    onSelectAll = { onSetAllTracks(source.id, true) },
+                    onClearAll = { onSetAllTracks(source.id, false) },
+                    onChange = { transform -> onUpdateTrack(source.id, track.trackId, transform) },
+                    dragHandleModifier = handleModifier,
+                )
+            }
+        } else {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 3.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Reading tracks…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceRow(index: Int, source: SourceDraft, onRemove: () -> Unit) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("%02d".format(index + 1), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(source.name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val meta = buildList {
+                        add(formatBytes(source.sizeBytes))
+                        source.info?.containerType?.let { add(it.substringBefore(" version")) }
+                        source.durationMs?.let { add(formatDuration(it)) }
+                        if (source.tracks.isNotEmpty()) add("${source.includedCount}/${source.tracks.size} tracks kept")
+                    }.joinToString(" · ")
+                    Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                IconButton(onClick = onRemove, modifier = Modifier.size(38.dp)) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Remove source", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (source.preparing) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (source.copyProgress != null && source.copyProgress < 1f) {
+                        LinearProgressIndicator(
+                            progress = { source.copyProgress },
+                            modifier = Modifier.weight(1f).height(7.dp).clip(CircleShape),
+                            drawStopIndicator = {},
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("${(source.copyProgress * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        LinearProgressIndicator(modifier = Modifier.weight(1f).height(7.dp).clip(CircleShape))
+                        Spacer(Modifier.width(10.dp))
+                        Text("Reading tracks…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (!source.preparing && source.error != null) {
+                Spacer(Modifier.height(8.dp))
+                Banner(source.error, isError = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackConfigCard(
+    track: TrackDraft,
+    sourceName: String,
+    sourceSummary: String,
+    dragging: Boolean,
+    onSelectAll: () -> Unit,
+    onClearAll: () -> Unit,
+    onChange: ((TrackDraft) -> TrackDraft) -> Unit,
+    dragHandleModifier: Modifier,
+) {
+    var showLanguage by remember { mutableStateOf(false) }
+    val lite = LocalLiteMode.current
+    val targetContainer = if (track.included) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow
+    val container = if (lite) targetContainer else animateColorAsState(targetContainer, label = "trackCardContainer").value
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = container,
+        border = BorderStroke(
+            1.dp,
+            if (dragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (track.included) 0.4f else 0.2f),
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = track.included, onCheckedChange = { checked -> onChange { it.copy(included = checked) } })
+                Spacer(Modifier.width(2.dp))
+                TrackKindBadge(track.type, size = 36.dp)
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(track.codecName, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        "${track.kind.label} · ID ${track.trackId} · ${languageLabel(track.language.ifBlank { track.originalLanguage })}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .then(dragHandleModifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.DragHandle,
+                        contentDescription = "Drag to reorder",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            if (track.included) {
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.7f))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedTextField(
+                        value = track.name,
+                        onValueChange = { value -> onChange { it.copy(name = value) } },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Track name") },
+                        placeholder = { Text(track.originalName.ifBlank { "Optional custom name" }) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                    )
+                    Surface(
+                        onClick = { showLanguage = true },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Language", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(languageLabel(track.language.ifBlank { track.originalLanguage }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        FlagPill("Default", Icons.Rounded.Star, track.defaultFlag, onClick = { onChange { it.copy(defaultFlag = !it.defaultFlag) } }, modifier = Modifier.weight(1f))
+                        FlagPill("Forced", Icons.Rounded.Flag, track.forcedFlag, onClick = { onChange { it.copy(forcedFlag = !it.forcedFlag) } }, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+    if (showLanguage) {
+        LanguagePickerDialog(
+            current = track.language.ifBlank { track.originalLanguage },
+            onSelect = { code ->
+                onChange { it.copy(language = code) }
+                showLanguage = false
+            },
+            onDismiss = { showLanguage = false },
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Metadata tab
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun LabMetadataTab(
+    draft: MuxDraft,
+    runningJob: JobStatus.Running?,
+    bottomInset: androidx.compose.ui.unit.Dp,
+    onUpdateDraft: ((MuxDraft) -> MuxDraft) -> Unit,
+    onAddTags: () -> Unit,
+    onRemoveTags: () -> Unit,
+    onCancelJob: () -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 10.dp, bottom = bottomInset + 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob) }
+        item {
+            WorkbenchCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionHeader(title = "Segment title", subtitle = "Shown as the file title in players. Leave empty to keep none.")
+                    OutlinedTextField(
+                        value = draft.title,
+                        onValueChange = { value -> onUpdateDraft { it.copy(title = value) } },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Title") },
+                        placeholder = { Text("No segment title") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                    Text(
+                        "Track names, languages, default and forced flags are edited on the Tracks tab.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        item {
+            WorkbenchCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Keep from source files", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Turn off to drop these items from the output.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(6.dp))
+                    ToggleRow("Chapters", "Chapters stored inside each source file", Icons.Rounded.MenuBook, draft.keepSourceChapters) { value -> onUpdateDraft { it.copy(keepSourceChapters = value) } }
+                    ToggleRow("Global tags", "Statistics and custom tags from each source", Icons.Rounded.Label, draft.keepSourceTags) { value -> onUpdateDraft { it.copy(keepSourceTags = value) } }
+                    ToggleRow("Attachments", "Fonts and cover art stored in each source", Icons.Rounded.AttachFile, draft.keepSourceAttachments) { value -> onUpdateDraft { it.copy(keepSourceAttachments = value) } }
+                }
+            }
+        }
+        item {
+            AuxFileCard(
+                icon = Icons.Rounded.Label,
+                title = "Global tags",
+                emptyText = "No external global tags file. mkvmerge accepts Matroska XML tags.",
+                fileName = draft.tagsFile?.name,
+                setText = "Written as the segment's global tags.",
+                pickLabel = "Choose global tags file",
+                changeLabel = "Replace",
+                onPick = onAddTags,
+                onClear = onRemoveTags,
+            )
+        }
+        item {
+            WorkbenchCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Extra mkvmerge arguments", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        "Power-user escape hatch. Arguments are added to the global options; quotes keep spaces together.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = draft.extraArgs,
+                        onValueChange = { value -> onUpdateDraft { it.copy(extraArgs = value) } },
+                        modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("--default-language eng --clusters-in-meta-seek") },
+                        minLines = 2,
+                        maxLines = 4,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Chapters & extras tab
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun LabChaptersExtrasTab(
+    state: MuxUiState,
+    runningJob: JobStatus.Running?,
+    bottomInset: androidx.compose.ui.unit.Dp,
+    onUpdateDraft: ((MuxDraft) -> MuxDraft) -> Unit,
+    onAddChapterFile: () -> Unit,
+    onRemoveChapterFile: () -> Unit,
+    onAddAttachments: () -> Unit,
+    onRemoveAttachment: (String) -> Unit,
+    onUpdateChapter: (Int, (ChapterDraft) -> ChapterDraft) -> Unit,
+    onAddChapter: () -> Unit,
+    onRemoveChapter: (Int) -> Unit,
+    onResetChapters: () -> Unit,
+    onCancelJob: () -> Unit,
+) {
+    val draft = state.draft
+    val chapters = state.chapters
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 10.dp, bottom = bottomInset + 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        if (chapters.isEmpty()) "No chapters" else "${chapters.size} ${if (chapters.size == 1) "chapter" else "chapters"}",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        if (draft.chaptersDirty) "Chapter list edited. It is written into the output file." else "Edit titles and times. The original list comes from the first file.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (draft.chaptersDirty) {
+                    TextButton(onClick = onResetChapters) { Text("Reset") }
+                }
+                FilledTonalButton(onClick = onAddChapter, shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Add")
+                }
+            }
+        }
+        if (draft.chaptersDirty && chapters.isEmpty() && draft.chapterFile == null) {
+            item { Banner("All chapters will be removed from the output file.", isWarning = true) }
+        }
+        if (chapters.isEmpty()) {
+            item {
+                EmptyStateCard(
+                    icon = Icons.Rounded.MenuBook,
+                    title = "Build a chapter menu",
+                    body = "Add a chapter for each scene. Times accept HH:MM:SS.mmm, MM:SS.mmm or seconds.",
+                    actionLabel = "Add first chapter",
+                    onAction = onAddChapter,
+                    compact = true,
+                )
+            }
+        } else {
+            items(chapters.size, key = { index -> "chapter-$index-${chapters[index].startMs}" }) { index ->
+                ChapterEditCard(
+                    index = index,
+                    chapter = chapters[index],
+                    onChange = { transform -> onUpdateChapter(index, transform) },
+                    onRemove = { onRemoveChapter(index) },
+                )
+            }
+            item {
+                OutlinedButton(onClick = onAddChapter, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(16.dp)) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add another chapter")
+                }
+            }
+        }
+        item {
+            AuxFileCard(
+                icon = Icons.Rounded.MenuBook,
+                title = "Chapter file",
+                emptyText = "No external chapter file. The chapter list above is used when you edit it.",
+                fileName = draft.chapterFile?.name,
+                setText = "Replaces the chapter list above and all source chapters.",
+                pickLabel = "Choose chapter file",
+                changeLabel = "Replace",
+                onPick = onAddChapterFile,
+                onClear = onRemoveChapterFile,
+            )
+        }
+        item {
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.secondaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(21.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Extra attachments", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Fonts, cover art and other files to add to the output", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    draft.attachments.forEach { attachment ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(attachment.name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(formatBytes(attachment.sizeBytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { onRemoveAttachment(attachment.id) }) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Remove attachment", modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = onAddAttachments, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(16.dp)) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Add attachments")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChapterEditCard(
+    index: Int,
+    chapter: ChapterDraft,
+    onChange: ((ChapterDraft) -> ChapterDraft) -> Unit,
+    onRemove: () -> Unit,
+) {
+    var title by remember(chapter) { mutableStateOf(chapter.title) }
+    var startText by remember(chapter.startMs) { mutableStateOf(formatChapterTimestamp(chapter.startMs)) }
+    var endText by remember(chapter.endMs) { mutableStateOf(chapter.endMs?.let { formatChapterTimestamp(it) } ?: "") }
+    var startError by remember { mutableStateOf(false) }
+    var endError by remember { mutableStateOf(false) }
+    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(11.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("%02d".format(index + 1), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(10.dp))
+                Text("Chapter ${index + 1}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                IconButton(onClick = onRemove, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Rounded.RemoveCircleOutline, contentDescription = "Remove chapter ${index + 1}", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            OutlinedTextField(
+                value = title,
+                onValueChange = { value ->
+                    title = value
+                    onChange { it.copy(title = value) }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Chapter title") },
+                placeholder = { Text("Chapter ${index + 1}") },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = startText,
+                    onValueChange = { value ->
+                        startText = value
+                        val parsed = parseTimeToMs(value)
+                        startError = parsed == null
+                        if (parsed != null) onChange { it.copy(startMs = parsed) }
+                    },
+                    modifier = Modifier.weight(1f),
+                    label = { Text("Start") },
+                    isError = startError,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                    shape = RoundedCornerShape(14.dp),
+                )
+                OutlinedTextField(
+                    value = endText,
+                    onValueChange = { value ->
+                        endText = value
+                        if (value.isBlank()) {
+                            endError = false
+                            onChange { it.copy(endMs = null) }
+                        } else {
+                            val parsed = parseTimeToMs(value)
+                            endError = parsed == null
+                            if (parsed != null) onChange { it.copy(endMs = parsed) }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    label = { Text("End (optional)") },
+                    isError = endError,
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                )
+            }
+            if (startError || endError) {
+                Text("Use HH:MM:SS.mmm, MM:SS.mmm or a number of seconds.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Output tab
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun LabOutputTab(
+    draft: MuxDraft,
+    engine: EngineStatus,
+    previewCommand: String,
+    destinationSet: Boolean,
+    destinationLabel: String,
+    runningJob: JobStatus.Running?,
+    bottomInset: androidx.compose.ui.unit.Dp,
+    onUpdateDraft: ((MuxDraft) -> MuxDraft) -> Unit,
+    onChooseDestination: () -> Unit,
+    onCopyCommand: () -> Unit,
+    onCancelJob: () -> Unit,
+) {
+    val validation = remember(draft) { draft.validationError() }
+    val finalFormat = draft.finalExportFormat
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 10.dp, bottom = bottomInset + 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob) }
+        item {
+            WorkbenchCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Output name", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    OutlinedTextField(
+                        value = draft.outputName,
+                        onValueChange = { value -> onUpdateDraft { it.copy(outputName = value) } },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("File name") },
+                        placeholder = { Text("My movie") },
+                        singleLine = true,
+                        suffix = { Text(".${finalFormat.extension}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) },
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                    Text(
+                        "Will write: ${draft.outputFileName} · ${finalFormat.label}" +
+                            if (draft.needsFfmpeg) " (mkvmerge makes Matroska, then FFmpeg moves the streams into the new container without re-encoding)" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    DestinationRow(
+                        label = if (destinationSet) "Output folder · $destinationLabel" else "Choose output folder",
+                        sublabel = if (destinationSet) "Tap to pick a different folder" else "Needed before starting a job",
+                        isSet = destinationSet,
+                        onClick = onChooseDestination,
+                        tag = "lab_destination",
+                    )
+                }
+            }
+        }
+        item {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = if (validation == null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = if (validation == null) Icons.Rounded.CheckCircle else Icons.Rounded.Bolt,
+                            contentDescription = null,
+                            tint = if (validation == null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (validation == null) "Ready to start" else "Almost ready",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (validation == null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                            Text(
+                                text = validation ?: "${draft.readySources.sumOf { it.includedCount }} tracks · ${draft.finalExportFormat.label} · ${draft.splitMode.label}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = (if (validation == null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer).copy(alpha = 0.8f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionHeader(
+                    title = "Output format",
+                    subtitle = if (draft.autoFormat && draft.exportFormat == ExportFormat.Auto) {
+                        "Auto uses your kept tracks: video → MKV, audio only → MKA, subtitles only → MKS"
+                    } else {
+                        "Pick a container. Matroska family is written by mkvmerge; other formats use FFmpeg stream copy."
+                    },
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val autoSelected = draft.autoFormat && draft.exportFormat == ExportFormat.Auto
+                    FilterChip(
+                        selected = autoSelected,
+                        onClick = { onUpdateDraft { it.copy(autoFormat = true, exportFormat = ExportFormat.Auto) } },
+                        label = { Text("Auto") },
+                        shape = CircleShape,
+                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer, selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer),
+                    )
+                    ExportFormat.entries.filter { it != ExportFormat.Auto }.forEach { format ->
+                        val selected = draft.exportFormat == format && !(format.needsFfmpeg && draft.autoFormat)
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                onUpdateDraft {
+                                    val container = format.matroskaContainer
+                                    if (container != null) {
+                                        it.copy(autoFormat = false, format = container, exportFormat = format)
+                                    } else {
+                                        it.copy(autoFormat = true, exportFormat = format)
+                                    }
+                                }
+                            },
+                            label = { Text(".${format.extension}") },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer, selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer),
+                        )
+                    }
+                }
+                val autoNote = if (draft.autoFormat && draft.exportFormat == ExportFormat.Auto) {
+                    "Auto result: ${draft.resolvedContainer.label} (.${draft.resolvedContainer.extension})"
+                } else if (finalFormat.needsFfmpeg) {
+                    "FFmpeg stream copy: ${finalFormat.label} (.${finalFormat.extension})"
+                } else {
+                    "Container: ${finalFormat.label} (.${finalFormat.extension})"
+                }
+                Text(autoNote, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                if (draft.needsFfmpeg && !engine.ffmpegReady && engine.checked) {
+                    Banner("FFmpeg is not available on this device. Choose a Matroska format instead.", isError = true)
+                }
+            }
+        }
+        item {
+            WorkbenchCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Split output", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    if (draft.needsFfmpeg) {
+                        Text("Splitting works with Matroska output only.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            SplitMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = draft.splitMode == mode,
+                                    onClick = {
+                                        onUpdateDraft {
+                                            it.copy(
+                                                splitMode = mode,
+                                                splitValue = when {
+                                                    mode == SplitMode.Size && it.splitValue.isBlank() -> "700"
+                                                    mode == SplitMode.Duration && it.splitValue.isBlank() -> "600"
+                                                    else -> it.splitValue
+                                                },
+                                            )
+                                        }
+                                    },
+                                    label = { Text(mode.label) },
+                                    shape = CircleShape,
+                                    colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer, selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer),
+                                )
+                            }
+                        }
+                        when (draft.splitMode) {
+                            SplitMode.None -> Text(
+                                "The whole file is written as one piece.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            SplitMode.Size -> OutlinedTextField(
+                                value = draft.splitValue,
+                                onValueChange = { value -> onUpdateDraft { it.copy(splitValue = value.filter { ch -> ch.isDigit() || ch == '.' }) } },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Target size per part") },
+                                suffix = { Text("MB") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                            SplitMode.Duration -> OutlinedTextField(
+                                value = draft.splitValue,
+                                onValueChange = { value -> onUpdateDraft { it.copy(splitValue = value.filter { ch -> ch.isDigit() || ch == '.' }) } },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Part length") },
+                                suffix = { Text("seconds") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            CommandPreview(
+                command = previewCommand.ifBlank { "mkvmerge --output <file> …" },
+                onCopy = onCopyCommand,
+                note = "Paths stay on this device. Streams are copied bit for bit; nothing is re-encoded.",
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Extract tab
+// ---------------------------------------------------------------------------------------------
+
+@Composable
+private fun LabExtractTab(
+    extract: ExtractUiState,
+    engine: EngineStatus,
+    plan: List<CommandBuilder.ExtractOutput>,
+    previewCommand: String,
+    destinationSet: Boolean,
+    destinationLabel: String,
+    runningJob: JobStatus.Running?,
+    bottomInset: androidx.compose.ui.unit.Dp,
+    onPickFile: () -> Unit,
+    onToggleTrack: (Int) -> Unit,
+    onSetAllTracks: (Boolean) -> Unit,
+    onToggleTimestamps: (Int) -> Unit,
+    onToggleAttachment: (Int) -> Unit,
+    onSetChapters: (Boolean) -> Unit,
+    onSetTags: (Boolean) -> Unit,
+    onChooseDestination: () -> Unit,
+    onCopyCommand: () -> Unit,
+    onCancelJob: () -> Unit,
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 10.dp, bottom = bottomInset + 104.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        item {
+            FilledTonalButton(onClick = onPickFile, shape = RoundedCornerShape(18.dp), modifier = Modifier.height(46.dp)) {
+                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (extract.info == null) "Choose a file" else "Choose another file")
+            }
+        }
+        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob) }
+        when {
+            extract.loading -> item {
+                Box(modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        CircularProgressIndicator(modifier = Modifier.size(38.dp), strokeWidth = 4.dp)
+                        Spacer(Modifier.height(12.dp))
+                        Text("Reading ${extract.loadingName ?: "file"}…", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            }
+            extract.error != null -> item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Banner(extract.error, isError = true)
+                    if (!engine.ready) Banner(engine.message ?: "The native engine is not ready.", isWarning = true)
+                }
+            }
+            extract.info == null -> item {
+                EmptyStateCard(
+                    icon = Icons.Rounded.Storage,
+                    title = "Open a Matroska file to take it apart",
+                    body = "Pick an MKV, WebM, MKA, MKS or MK3D file, or choose a file on Tracks/Inspect first. Tracks, attachments, chapters and tags come out without quality loss.",
+                )
+            }
+            else -> {
+                val info = extract.info
+                item { ExtractFileCard(info, extract.sourceName ?: info.fileName) }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionHeader(
+                            title = "Tracks",
+                            subtitle = "${extract.selectedTrackIds.size} of ${info.tracks.size} selected",
+                            trailing = {
+                                TextButton(onClick = { onSetAllTracks(extract.selectedTrackIds.size != info.tracks.size) }) {
+                                    Icon(Icons.Rounded.SelectAll, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(if (extract.selectedTrackIds.size == info.tracks.size) "Clear" else "All")
+                                }
+                            },
+                        )
+                        WorkbenchCard {
+                            Column {
+                                info.tracks.forEachIndexed { index, track ->
+                                    ExtractTrackRow(
+                                        track = track,
+                                        ordinal = index + 1,
+                                        selected = track.id in extract.selectedTrackIds,
+                                        timestamps = track.id in extract.selectedTimestampIds,
+                                        onToggle = { onToggleTrack(track.id) },
+                                        onToggleTimestamps = { onToggleTimestamps(track.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionHeader(title = "Extras", subtitle = "Attachments, chapters and container tags")
+                        WorkbenchCard {
+                            Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                                info.attachments.forEach { attachment ->
+                                    ExtractExtraRow(
+                                        icon = Icons.Rounded.AttachFile,
+                                        title = attachment.fileName,
+                                        subtitle = "${attachment.contentType} · ${formatBytes(attachment.sizeBytes)}",
+                                        checked = attachment.id in extract.selectedAttachmentIds,
+                                        enabled = true,
+                                        onChange = { onToggleAttachment(attachment.id) },
+                                    )
+                                }
+                                ExtractExtraRow(
+                                    icon = Icons.Rounded.MenuBook,
+                                    title = "Chapters",
+                                    subtitle = if (info.chapters.isEmpty()) "No chapters in this file" else "${info.chapters.size} chapters → Matroska XML",
+                                    checked = extract.wantChapters,
+                                    enabled = info.chapters.isNotEmpty(),
+                                    onChange = onSetChapters,
+                                )
+                                ExtractExtraRow(
+                                    icon = Icons.Rounded.Label,
+                                    title = "Tags",
+                                    subtitle = "Global and track tags → Matroska XML",
+                                    checked = extract.wantTags,
+                                    enabled = true,
+                                    onChange = onSetTags,
+                                )
+                            }
+                        }
+                    }
+                }
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionHeader(title = "Destination", subtitle = "${plan.size} ${if (plan.size == 1) "file" else "files"} will be created")
+                        DestinationRow(
+                            label = if (destinationSet) "Save to · $destinationLabel" else "Choose output folder",
+                            sublabel = if (destinationSet) "Tap to change. Existing files are kept; new ones get a fresh name." else "Needed before extracting",
+                            isSet = destinationSet,
+                            onClick = onChooseDestination,
+                            tag = "extract_destination",
+                        )
+                        if (plan.isEmpty()) {
+                            Banner("Select at least one track, attachment, chapter set or tags to extract.", isWarning = true)
+                        } else {
+                            WorkbenchCard {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    plan.take(20).forEach { output ->
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                when (output.mode) {
+                                                    CommandBuilder.ExtractMode.Tracks, CommandBuilder.ExtractMode.Timestamps -> Icons.Rounded.Movie
+                                                    CommandBuilder.ExtractMode.Attachments -> Icons.Rounded.AttachFile
+                                                    CommandBuilder.ExtractMode.Chapters -> Icons.Rounded.MenuBook
+                                                    CommandBuilder.ExtractMode.Tags -> Icons.Rounded.Label
+                                                },
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            Text(output.displayName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                    if (plan.size > 20) {
+                                        Text("… and ${plan.size - 20} more files", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                item {
+                    CommandPreview(
+                        command = previewCommand.ifBlank { "mkvextract <source.mkv> tracks …" },
+                        onCopy = onCopyCommand,
+                        note = "Exactly what runs on this device. Raw streams keep their original encoded data.",
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtractFileCard(info: Identification, sourceName: String) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.Storage, contentDescription = null, modifier = Modifier.size(23.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(sourceName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(info.containerType, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.74f))
+                }
+                InfoChip(text = "MKV", container = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.12f), content = MaterialTheme.colorScheme.onTertiaryContainer)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                InfoChip("${info.tracks.size} tracks", container = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.10f), content = MaterialTheme.colorScheme.onTertiaryContainer)
+                info.durationMs?.let { InfoChip(formatDuration(it), icon = Icons.Rounded.Schedule, container = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.10f), content = MaterialTheme.colorScheme.onTertiaryContainer) }
+                info.sizeBytes?.let { InfoChip(formatBytes(it), container = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.10f), content = MaterialTheme.colorScheme.onTertiaryContainer) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtractTrackRow(
+    track: org.mkvforge.mobile.engine.TrackInfo,
+    ordinal: Int,
+    selected: Boolean,
+    timestamps: Boolean,
+    onToggle: () -> Unit,
+    onToggleTimestamps: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onToggle).padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked = selected, onCheckedChange = { onToggle() })
+            TrackKindBadge(track.type, size = 36.dp)
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(track.codecName, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "Track $ordinal · ${languageLabel(track.displayLanguage)}" +
+                        (if (!track.name.isNullOrBlank()) " · ${track.name}" else "") +
+                        if (selected) " · .${org.mkvforge.mobile.engine.IdentificationParser.defaultExtension(track.type, track.codec)}" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Surface(
+                onClick = onToggleTimestamps,
+                shape = CircleShape,
+                color = if (timestamps) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = if (timestamps) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(38.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Schedule, contentDescription = "Also extract timestamps for track $ordinal", modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExtractExtraRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    val contentColor = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    Row(
+        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = { onChange(!checked) }).padding(start = 6.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Checkbox(checked = checked, onCheckedChange = onChange, enabled = enabled)
+        Box(
+            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(if (enabled) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = contentColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}

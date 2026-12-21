@@ -3,6 +3,7 @@
 
 package org.mkvforge.mobile.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -18,8 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AttachFile
@@ -32,8 +33,8 @@ import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,7 +51,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,19 +67,18 @@ import org.mkvforge.mobile.model.formatDuration
 import org.mkvforge.mobile.model.languageLabel
 import org.mkvforge.mobile.ui.InspectUiState
 import org.mkvforge.mobile.ui.components.Banner
-import org.mkvforge.mobile.ui.components.CommandPreview
 import org.mkvforge.mobile.ui.components.EmptyStateCard
 import org.mkvforge.mobile.ui.components.InfoChip
+import org.mkvforge.mobile.ui.components.LocalBottomDockInset
 import org.mkvforge.mobile.ui.components.PillTabs
 import org.mkvforge.mobile.ui.components.ScreenHeader
 import org.mkvforge.mobile.ui.components.ScreenHorizontalPadding
 import org.mkvforge.mobile.ui.components.SectionHeader
-import org.mkvforge.mobile.ui.components.SoftIconButton
 import org.mkvforge.mobile.ui.components.StatTile
 import org.mkvforge.mobile.ui.components.TrackKindBadge
 import org.mkvforge.mobile.ui.components.WorkbenchCard
 
-private val INSPECT_TABS = listOf("Overview", "Tracks", "Extras", "Element tree")
+private val INSPECT_TABS = listOf("General", "Video", "Audio", "Subtitles", "Chapters & extras", "Element tree")
 
 private val TRACK_DETAIL_KEYS = setOf(
     "pixel_dimensions", "display_dimensions", "video_fps", "default_duration",
@@ -89,16 +91,15 @@ fun InspectScreen(
     state: InspectUiState,
     engine: EngineStatus,
     onPickFile: () -> Unit,
-    onOpenSettings: () -> Unit,
     onSetTab: (Int) -> Unit,
+    onToLab: () -> Unit,
     onToExtract: () -> Unit,
-    onToEdit: () -> Unit,
-    onCopyJson: () -> Unit,
     onCopyTree: () -> Unit,
 ) {
+    val bottomInset = LocalBottomDockInset.current
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 124.dp),
+        contentPadding = PaddingValues(bottom = bottomInset + 28.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         item {
@@ -107,9 +108,6 @@ fun InspectScreen(
                     title = "Inspect",
                     subtitle = "See what is inside any Matroska, WebM or media file.",
                     eyebrow = "File inspector",
-                    actions = {
-                        SoftIconButton(Icons.Rounded.Settings, "Settings and engine check", onOpenSettings)
-                    },
                 )
                 Spacer(Modifier.height(14.dp))
                 FilledTonalButton(onClick = onPickFile, shape = RoundedCornerShape(18.dp), modifier = Modifier.height(48.dp)) {
@@ -150,7 +148,7 @@ fun InspectScreen(
                         onAction = onPickFile,
                     )
                     InfoBannerRow(Icons.Rounded.Memory, "Powered by mkvmerge -J and mkvinfo", "Both tools run locally. Nothing is uploaded.")
-                    InfoBannerRow(Icons.Rounded.CallSplit, "Turn insight into action", "Send the file straight to Extract or Edit from the header card.")
+                    InfoBannerRow(Icons.Rounded.Tune, "Turn insight into action", "Send the file to the Lab to edit, convert or extract.")
                 }
             }
         } else {
@@ -160,34 +158,32 @@ fun InspectScreen(
                     FileHeroCard(info)
                     if (info.errors.isNotEmpty()) Banner(info.errors.joinToString("\n"), isError = true)
                     if (info.warnings.isNotEmpty()) Banner(info.warnings.joinToString("\n"), isWarning = true)
+                    if (state.convertedWithFfmpeg) {
+                        Banner("FFmpeg made a Matroska working copy of this ${info.containerType} file. Lab and Extract use that copy.", isWarning = false)
+                    } else if (state.conversionError != null) {
+                        Banner(state.conversionError, isWarning = true)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         FilledTonalButton(
-                            onClick = onToExtract,
-                            enabled = info.isMatroska,
-                            modifier = Modifier.weight(1f).height(48.dp),
-                            shape = RoundedCornerShape(16.dp),
-                        ) {
-                            Icon(Icons.Rounded.CallSplit, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Extract")
-                        }
-                        OutlinedButton(
-                            onClick = onToEdit,
-                            enabled = info.isMatroska,
+                            onClick = onToLab,
+                            enabled = state.conversionError == null || info.isMatroska,
                             modifier = Modifier.weight(1f).height(48.dp),
                             shape = RoundedCornerShape(16.dp),
                         ) {
                             Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Edit header")
+                            Text("Use in Lab", maxLines = 1)
                         }
-                    }
-                    if (!info.isMatroska) {
-                        Text(
-                            "Extract and Edit need a Matroska or WebM file. Source analysis for ${info.containerType} still works here.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        OutlinedButton(
+                            onClick = onToExtract,
+                            enabled = state.conversionError == null || info.isMatroska,
+                            modifier = Modifier.weight(1f).height(48.dp),
+                            shape = RoundedCornerShape(16.dp),
+                        ) {
+                            Icon(Icons.Rounded.CallSplit, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Extract", maxLines = 1)
+                        }
                     }
                 }
             }
@@ -195,17 +191,19 @@ fun InspectScreen(
             item { PillTabs(tabs = INSPECT_TABS, selectedIndex = state.tab, onSelect = onSetTab) }
             item { Spacer(Modifier.height(12.dp)) }
             when (state.tab) {
-                0 -> overviewItems(info)
-                1 -> trackItems(info)
-                2 -> extrasItems(info, state.treeError)
-                else -> treeItems(state.tree, state.treeError, state.info.fileName, onCopyTree)
+                0 -> generalItems(info)
+                1 -> trackTypeItems(info, "video")
+                2 -> trackTypeItems(info, "audio")
+                3 -> trackTypeItems(info, "subtitles")
+                4 -> extrasItems(info, state.treeError, onCopyTree)
+                else -> treeItems(state.tree, state.treeError, onCopyTree)
             }
         }
     }
 }
 
 @Composable
-private fun InfoBannerRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, body: String) {
+private fun InfoBannerRow(icon: ImageVector, title: String, body: String) {
     Row(verticalAlignment = Alignment.Top) {
         Box(
             modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
@@ -249,7 +247,7 @@ private fun FileHeroCard(info: Identification) {
             }
             if (!info.title.isNullOrBlank()) {
                 Spacer(Modifier.height(14.dp))
-                Text("“${info.title}”", style = MaterialTheme.typography.titleMedium, fontStyle = androidx.compose.ui.text.font.FontStyle.Italic)
+                Text("“${info.title}”", style = MaterialTheme.typography.titleMedium, fontStyle = FontStyle.Italic)
             }
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -282,7 +280,7 @@ private fun FileHeroCard(info: Identification) {
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.overviewItems(info: Identification) {
+private fun LazyListScope.generalItems(info: Identification) {
     item {
         Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             WorkbenchCard {
@@ -298,7 +296,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.overviewItems(info: I
             }
             WorkbenchCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Container details", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text("General", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     DetailRow("Container", info.containerType)
                     DetailRow("Segment title", info.title ?: "Not set")
                     DetailRow("Muxing app", info.muxingApp ?: "Not recorded")
@@ -308,7 +306,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.overviewItems(info: I
                     DetailRow("Size", info.sizeBytes?.let { "$it bytes (${formatBytes(it)})" } ?: "Unknown")
                     DetailRow("Attachments", info.attachments.size.toString())
                     DetailRow("Chapters", info.chapters.size.toString())
-                    DetailRow("Identification format", "mkvmerge JSON v20")
                 }
             }
         }
@@ -347,17 +344,38 @@ fun DetailRow(label: String, value: String, mono: Boolean = false) {
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.trackItems(info: Identification) {
-    if (info.tracks.isEmpty()) {
+/** Shows all tracks of one type as separate cards, so any number of tracks stays readable. */
+private fun LazyListScope.trackTypeItems(info: Identification, type: String) {
+    val tracks = when (type) {
+        "video" -> info.videoTracks
+        "audio" -> info.audioTracks
+        "subtitles" -> info.subtitleTracks
+        else -> info.otherTracks
+    }
+    val label = when (type) {
+        "video" -> "video"
+        "audio" -> "audio"
+        "subtitles" -> "subtitle"
+        else -> "other"
+    }
+    if (tracks.isEmpty()) {
         item {
             Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)) {
-                Banner("mkvmerge did not find any tracks in this file.", isWarning = true)
+                Banner("This file has no $label tracks.", isWarning = true)
             }
         }
         return
     }
-    items(info.tracks.size) { index ->
-        val track = info.tracks[index]
+    item {
+        Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding).padding(bottom = 4.dp)) {
+            SectionHeader(
+                title = "${label.replaceFirstChar { it.uppercase() }} tracks (${tracks.size})",
+                subtitle = "Each track is shown separately with its own details.",
+            )
+        }
+    }
+    items(tracks.size) { index ->
+        val track = tracks[index]
         Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding, vertical = 6.dp)) {
             TrackDetailCard(index + 1, track)
         }
@@ -414,23 +432,9 @@ private fun TrackDetailCard(ordinal: Int, track: TrackInfo) {
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.extrasItems(info: Identification, treeError: String?) {
+private fun LazyListScope.extrasItems(info: Identification, treeError: String?, onCopyTree: () -> Unit) {
     item {
         Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            WorkbenchCard {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Attachments (${info.attachments.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                    }
-                    if (info.attachments.isEmpty()) {
-                        Text("No attachments in this file.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } else {
-                        info.attachments.forEach { attachment -> AttachmentRow(attachment) }
-                    }
-                }
-            }
             WorkbenchCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -454,8 +458,23 @@ private fun androidx.compose.foundation.lazy.LazyListScope.extrasItems(info: Ide
                     }
                 }
             }
-            if (!info.isMatroska) Banner("Element tree and container editing are only available for Matroska and WebM files.", isWarning = true)
-            if (treeError != null) Text(treeError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            WorkbenchCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.AttachFile, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Attachments (${info.attachments.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                    if (info.attachments.isEmpty()) {
+                        Text("No attachments in this file.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        info.attachments.forEach { attachment -> AttachmentRow(attachment) }
+                    }
+                }
+            }
+            if (treeError != null) {
+                Text(treeError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -481,7 +500,7 @@ private fun AttachmentRow(attachment: AttachmentInfo) {
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.treeItems(tree: String?, treeError: String?, fileName: String, onCopy: () -> Unit) {
+private fun LazyListScope.treeItems(tree: String?, treeError: String?, onCopy: () -> Unit) {
     item {
         Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (tree.isNullOrBlank()) {
@@ -494,7 +513,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.treeItems(tree: Strin
             } else {
                 SectionHeader(
                     title = "mkvinfo tree",
-                    subtitle = "${remember(tree) { tree.lines().size }} elements shown. Tree mode stops at the first cluster, like mkvinfo on the desktop.",
+                    subtitle = "${tree.lines().size} elements shown. Tree mode stops at the first cluster, like mkvinfo on the desktop.",
                     trailing = {
                         TextButton(onClick = onCopy) { Text("Copy") }
                     },
@@ -509,11 +528,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.treeItems(tree: Strin
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(16.dp),
                     )
                 }
-                Text(
-                    "The complete JSON identification is in the Overview tab if you need to copy raw details.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
         }
     }

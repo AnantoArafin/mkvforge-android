@@ -15,7 +15,7 @@ set -euo pipefail
 OUT="$1"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LIST="${LIBRARY_SOURCES_FILE:-$SCRIPT_DIR/library-sources.txt}"
-REQUIRED=(qt6-qtbase libebml libmatroska glib libiconv libgmp libdvdread)
+REQUIRED=(qt6-qtbase libebml libmatroska glib libiconv libgmp libdvdread ffmpeg)
 
 fail() { echo "error: $*" >&2; exit 1; }
 

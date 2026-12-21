@@ -218,6 +218,12 @@ object ToolEngine {
             else -> canUseLinker
         }
         val ready = tools.size == names.size
+        val ffmpegVersion = runCatching {
+            if (hasTool(CommandBuilder.FFMPEG)) {
+                val result = runBlockingCommand(listOf(CommandBuilder.FFMPEG, "-version"), timeoutSeconds = 15)
+                if (result.exitCode == 0) firstLine(result) else null
+            } else null
+        }.getOrNull()
         val message = if (ready) null else buildString {
             append("Some native tools did not start correctly. Working: ")
             append(tools.keys.joinToString().ifBlank { "none" })
@@ -231,7 +237,27 @@ object ToolEngine {
             tools = tools,
             abi = abi,
             message = message,
+            ffmpegReady = ffmpegVersion != null,
+            ffmpegVersion = ffmpegVersion,
         )
+    }
+
+    /**
+     * Moves every stream of a non-Matroska file into a Matroska file with FFmpeg stream copy.
+     * Returns null on success, or the error output on failure.
+     */
+    fun convertToMatroska(inputPath: String, outputPath: String): String? {
+        if (!hasTool(CommandBuilder.FFMPEG)) return "The bundled FFmpeg tool is not available on this device."
+        val result = runBlockingCommand(
+            listOf(
+                CommandBuilder.FFMPEG, "-hide_banner", "-nostdin", "-y",
+                "-i", inputPath, "-map", "0", "-c", "copy", outputPath,
+            ),
+            timeoutSeconds = 1800,
+        )
+        if (result.exitCode == 0 && File(outputPath).let { it.isFile && it.length() > 0 }) return null
+        return result.output.lineSequence().lastOrNull { it.isNotBlank() }?.trim()
+            ?: "FFmpeg exited with code ${result.exitCode}."
     }
 
     data class ProcessResult(val exitCode: Int, val output: String)

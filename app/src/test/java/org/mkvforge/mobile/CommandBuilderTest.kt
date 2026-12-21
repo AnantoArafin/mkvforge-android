@@ -16,11 +16,13 @@ import org.mkvforge.mobile.model.AttachmentDraft
 import org.mkvforge.mobile.model.ChapterDraft
 import org.mkvforge.mobile.model.ContainerFormat
 import org.mkvforge.mobile.model.EditDraft
+import org.mkvforge.mobile.model.ExportFormat
 import org.mkvforge.mobile.model.MuxDraft
 import org.mkvforge.mobile.model.SourceDraft
 import org.mkvforge.mobile.model.SplitMode
 import org.mkvforge.mobile.model.TrackDraft
 import org.mkvforge.mobile.model.TrackEditDraft
+import org.mkvforge.mobile.model.TrackRef
 import org.mkvforge.mobile.model.buildChaptersXml
 import org.mkvforge.mobile.model.formatChapterTimestamp
 import org.mkvforge.mobile.model.parseTimeToMs
@@ -81,6 +83,7 @@ class CommandBuilderTest {
         val draft = MuxDraft(
             sources = listOf(source),
             format = ContainerFormat.MKV,
+            autoFormat = false,
             outputName = "Film",
             title = "My Film",
             attachments = listOf(AttachmentDraft("a", "/staging/cover.jpg", "cover.jpg", 5)),
@@ -121,7 +124,7 @@ class CommandBuilderTest {
             info = info(listOf(track(0, "video", "V_VP9", "VP9"))),
             tracks = listOf(TrackDraft(0, "video", "V_VP9", "VP9")),
         )
-        val draft = MuxDraft(sources = listOf(source), format = ContainerFormat.WEBM, outputName = "clip")
+        val draft = MuxDraft(sources = listOf(source), format = ContainerFormat.WEBM, autoFormat = false, outputName = "clip")
         val preview = CommandBuilder.previewMuxCommand(draft, "Downloads")
         assertTrue(preview.startsWith("mkvmerge --output Downloads/clip.webm --webm "))
         assertTrue(preview.endsWith(" a.mkv"))
@@ -137,12 +140,119 @@ class CommandBuilderTest {
             info = info(listOf(track(0, "audio", "A_AAC", "AAC"))),
             tracks = listOf(TrackDraft(0, "audio", "A_AAC", "AAC")),
         )
-        val webm = MuxDraft(sources = listOf(source), format = ContainerFormat.WEBM, outputName = "clip")
+        val webm = MuxDraft(sources = listOf(source), format = ContainerFormat.WEBM, autoFormat = false, outputName = "clip")
         assertTrue(webm.validationError()!!.contains("WebM"))
         val opusSource = source.copy(info = info(listOf(track(0, "audio", "A_OPUS", "Opus"))), tracks = listOf(TrackDraft(0, "audio", "A_OPUS", "Opus")))
-        val badSplit = MuxDraft(sources = listOf(opusSource), format = ContainerFormat.WEBM, outputName = "clip", splitMode = SplitMode.Duration, splitValue = "0")
+        val badSplit = MuxDraft(sources = listOf(opusSource), format = ContainerFormat.WEBM, autoFormat = false, outputName = "clip", splitMode = SplitMode.Duration, splitValue = "0")
         assertTrue(badSplit.validationError()!!.contains("duration"))
-        assertNull(MuxDraft(sources = listOf(opusSource), format = ContainerFormat.WEBM, outputName = "clip").validationError())
+        assertNull(MuxDraft(sources = listOf(opusSource), format = ContainerFormat.WEBM, autoFormat = false, outputName = "clip").validationError())
+    }
+
+    @Test
+    fun autoFormatFollowsKeptTracksLikeMkvmerge() {
+        val video = TrackDraft(0, "video", "V_MPEG4/ISO/AVC", "H.264 / AVC")
+        val audio = TrackDraft(1, "audio", "A_AAC", "AAC")
+        val subs = TrackDraft(2, "subtitles", "S_TEXT/UTF8", "SubRip (SRT)")
+        fun draft(vararg tracks: TrackDraft) = MuxDraft(
+            sources = listOf(
+                SourceDraft(
+                    id = "s1", path = "/a.mkv", name = "a.mkv", sizeBytes = 1,
+                    info = info(tracks.map { track(it.trackId, it.type, it.codec, it.codecName) }),
+                    tracks = tracks.toList(),
+                ),
+            ),
+            outputName = "out",
+        )
+        val all = draft(video, audio, subs)
+        assertEquals(ContainerFormat.MKV, all.resolvedContainer)
+        assertEquals("out.mkv", all.outputFileName)
+        // Drop the video: Auto picks MKA.
+        val audioOnly = draft(video.copy(included = false), audio, subs.copy(included = false))
+        assertEquals(ContainerFormat.MKA, audioOnly.resolvedContainer)
+        assertEquals("out.mka", audioOnly.outputFileName)
+        // Drop video and audio: only subtitles remain, so Auto picks MKS.
+        val subsOnly = draft(video.copy(included = false), audio.copy(included = false), subs)
+        assertEquals(ContainerFormat.MKS, subsOnly.resolvedContainer)
+        assertEquals("out.mks", subsOnly.outputFileName)
+        assertNull(subsOnly.validationError())
+        // No kept tracks: no auto container and a clear validation error.
+        val none = draft(video.copy(included = false), audio.copy(included = false), subs.copy(included = false))
+        assertNull(none.autoContainer())
+        assertTrue(none.validationError()!!.contains("Enable at least one track"))
+    }
+
+    @Test
+    fun typedExtensionSelectsFfmpegConversionAndSplittingIsRejected() {
+        val audio = TrackDraft(1, "audio", "A_AAC", "AAC")
+        val source = SourceDraft(
+            id = "s1", path = "/a.mkv", name = "a.mkv", sizeBytes = 1,
+            info = info(listOf(track(1, "audio", "A_AAC", "AAC"))),
+            tracks = listOf(audio),
+        )
+        val mp4 = MuxDraft(sources = listOf(source), outputName = "clip.mp4")
+        assertEquals(ExportFormat.MP4, mp4.finalExportFormat)
+        assertTrue(mp4.needsFfmpeg)
+        assertEquals("clip.mp4", mp4.outputFileName)
+        assertEquals(ContainerFormat.MKA, mp4.resolvedContainer)
+        assertNull(mp4.validationError())
+        val badSplit = mp4.copy(splitMode = SplitMode.Size, splitValue = "700")
+        assertTrue(badSplit.validationError()!!.contains("Splitting"))
+        val explicitWebm = MuxDraft(sources = listOf(source), outputName = "clip", exportFormat = ExportFormat.WEBM)
+        assertEquals(ContainerFormat.WEBM, explicitWebm.resolvedContainer)
+        assertFalse(explicitWebm.needsFfmpeg)
+        assertEquals("clip.webm", explicitWebm.outputFileName)
+    }
+
+    @Test
+    fun ffmpegArgsUseStreamCopyAndMovTextForSubtitles() {
+        val mp4 = CommandBuilder.buildFfmpegArgs("in.mkv", "out.mp4", ExportFormat.MP4, hasSubtitles = true)
+        assertTrue(mp4.containsAll(listOf("-i", "in.mkv", "-c", "copy", "-c:s", "mov_text", "-movflags", "+faststart")))
+        assertEquals("out.mp4", mp4.last())
+        val audioOnly = CommandBuilder.buildFfmpegArgs("in.mkv", "out.m4a", ExportFormat.M4A, hasSubtitles = false)
+        assertTrue(audioOnly.containsAll(listOf("-vn", "-sn", "-c:a", "copy")))
+        assertFalse(audioOnly.contains("mov_text"))
+        val ogg = CommandBuilder.buildFfmpegArgs("in.mkv", "out.ogg", ExportFormat.OGG, hasSubtitles = false)
+        assertTrue(ogg.containsAll(listOf("-vn", "-sn", "-map", "0:a:0", "-c:a", "copy")))
+    }
+
+    @Test
+    fun trackOrderIsWrittenAsMkvmergeTrackOrder() {
+        val first = track(0, "video", "V_AV1", "AV1")
+        val second = track(1, "audio", "A_AAC", "AAC")
+        val source = SourceDraft(
+            id = "s1", path = "/a.mkv", name = "a.mkv", sizeBytes = 1,
+            info = info(listOf(first, second)),
+            tracks = listOf(
+                TrackDraft(0, "video", "V_AV1", "AV1"),
+                TrackDraft(1, "audio", "A_AAC", "AAC"),
+            ),
+        )
+        val reordered = MuxDraft(
+            sources = listOf(source),
+            outputName = "out",
+            trackOrder = listOf(TrackRef("s1", 1), TrackRef("s1", 0)),
+        )
+        val args = CommandBuilder.buildMuxCommand(reordered, "/out/out.mkv")
+        val index = args.indexOf("--track-order")
+        assertTrue(index >= 0)
+        assertEquals("0:1,0:0", args[index + 1])
+        // Default order keeps the source order.
+        val natural = CommandBuilder.buildMuxCommand(reordered.copy(trackOrder = emptyList()), "/out/out.mkv")
+        assertEquals("0:0,0:1", natural[natural.indexOf("--track-order") + 1])
+    }
+
+    @Test
+    fun generatedChapterXmlReplacesChaptersAndDirtyEmptyDropsThem() {
+        val source = SourceDraft(
+            id = "s1", path = "/a.mkv", name = "a.mkv", sizeBytes = 1,
+            info = info(listOf(track(0, "video", "V_AV1", "AV1"))),
+            tracks = listOf(TrackDraft(0, "video", "V_AV1", "AV1")),
+        )
+        val draft = MuxDraft(sources = listOf(source), outputName = "out", chaptersDirty = true)
+        val withXml = CommandBuilder.buildMuxCommand(draft, "/out/out.mkv", chaptersXmlToken = "__CHAPTERS_XML__")
+        assertTrue(withXml.containsAll(listOf("--chapters", "__CHAPTERS_XML__")))
+        val dropped = CommandBuilder.buildMuxCommand(draft, "/out/out.mkv", dropChapters = true)
+        assertTrue(dropped.contains("--no-chapters"))
     }
 
     @Test

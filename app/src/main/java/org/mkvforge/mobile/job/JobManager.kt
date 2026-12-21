@@ -6,6 +6,7 @@ package org.mkvforge.mobile.job
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CancellationException
@@ -27,6 +28,7 @@ enum class JobKind(val label: String) {
     Mux("Mux"),
     Extract("Extract"),
     Edit("Edit"),
+    Convert("Convert"),
 
     ;
 }
@@ -50,6 +52,9 @@ data class JobRequest(
     /** Output file name used to resolve the __OUTPUT__ token inside the job's temporary folder. */
     val outputFileName: String? = null,
     val title: String = "",
+    /** Optional second step (FFmpeg). __MUXED__ is the file written by the first tool. */
+    val convertTool: String? = null,
+    val convertArgs: List<String>? = null,
 )
 
 sealed interface JobStatus {
@@ -70,6 +75,7 @@ sealed interface JobStatus {
         val message: String,
         val outputs: List<String>,
         val elapsedMillis: Long,
+        val log: String = "",
     ) : JobStatus
 
     data class Failed(
@@ -78,14 +84,17 @@ sealed interface JobStatus {
         val title: String,
         val message: String,
         val logTail: String,
+        val elapsedMillis: Long = 0,
+        val log: String = "",
     ) : JobStatus
 
-    data class Cancelled(val id: String, val kind: JobKind, val title: String) : JobStatus
+    data class Cancelled(val id: String, val kind: JobKind, val title: String, val elapsedMillis: Long = 0) : JobStatus
 }
 
 /**
  * Owns the single active native tool process. A foreground service keeps the process alive while
- * the user is in another app; the UI observes [status] for progress and results.
+ * the user is in another app, and a wake lock keeps the CPU awake when the screen is off.
+ * The UI observes [status] for progress and results.
  */
 object JobManager {
 
@@ -148,15 +157,73 @@ object JobManager {
         val log = mutableListOf<String>()
         val title = request.title.ifBlank { request.kind.label }
 
+        // Keep the CPU and the tool process running while the screen is off.
+        val wakeLock = runCatching {
+            val power = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager
+            power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MKVForge:job").apply {
+                setReferenceCounted(false)
+                acquire(12 * 60 * 60 * 1000L)
+            }
+        }.getOrNull()
+
+        fun appendLog(line: String) {
+            synchronized(log) {
+                if (log.size < 4000) log += line
+            }
+        }
+
+        fun fullLog(): String = synchronized(log) { log.joinToString("\n") }
+
+        fun resolve(token: String): String = when {
+            token == "__OUTPUT__" -> File(tempDir, request.outputFileName ?: "output.mkv").absolutePath
+            token == "__MUXED__" -> File(tempDir, request.outputFileName ?: "muxed.mkv").absolutePath
+            token == "__CHAPTERS_XML__" -> File(tempDir, "generated-chapters.xml").absolutePath
+            token.startsWith("__JOB_DIR__") -> tempDir.absolutePath + token.removePrefix("__JOB_DIR__")
+            else -> token
+        }
+
+        /** Runs one native tool, streams its output and returns the exit code. */
+        fun runTool(command: List<String>, onPercent: (Int, String) -> Unit): Int {
+            AppLog.log("Job", "Command: ${command.joinToString(" ")}")
+            val process = ToolEngine.openProcess(command)
+            activeProcess = process
+            var percent = -1
+            ToolEngine.consumeOutput(process) { rawLine ->
+                AppLog.log("Job", "out: $rawLine")
+                appendLog(rawLine)
+                if (cancelRequested) return@consumeOutput
+                val newPercent = parsePercent(rawLine)
+                val clean = cleanLogLine(rawLine)
+                if (newPercent != null && newPercent != percent) {
+                    percent = newPercent
+                    onPercent(newPercent, if (clean.isNotBlank()) clean.take(120) else "Working… $newPercent%")
+                } else if (clean.isNotBlank() && !clean.contains("progress", ignoreCase = true) &&
+                    (clean.contains("warning", ignoreCase = true) || clean.contains("error", ignoreCase = true))
+                ) {
+                    updateRunning(id, detail = clean.take(120))
+                }
+            }
+            val exit = process.waitFor()
+            activeProcess = null
+            return exit
+        }
+
+        fun fail(message: String, extraLog: String = fullLog()) {
+            cleanup(tempDir)
+            AppLog.log("Job", "Failed: $message\n$extraLog")
+            _status.value = JobStatus.Failed(
+                id = id,
+                kind = request.kind,
+                title = title,
+                message = message,
+                logTail = synchronized(log) { log.takeLast(14).joinToString("\n") },
+                elapsedMillis = System.currentTimeMillis() - started,
+                log = extraLog,
+            )
+        }
+
         try {
             updateRunning(id, detail = "Preparing files…")
-
-            fun resolve(token: String): String = when {
-                token == "__OUTPUT__" -> File(tempDir, request.outputFileName ?: "output.mkv").absolutePath
-                token == "__CHAPTERS_XML__" -> File(tempDir, "generated-chapters.xml").absolutePath
-                token.startsWith("__JOB_DIR__") -> tempDir.absolutePath + token.removePrefix("__JOB_DIR__")
-                else -> token
-            }
 
             if (request.chaptersXml != null) {
                 val xmlFile = File(tempDir, "generated-chapters.xml")
@@ -170,48 +237,44 @@ object JobManager {
                 else -> listOf(request.tool) + args
             }
 
-            AppLog.log("Job", "Command: ${command.joinToString(" ")}")
             updateRunning(id, detail = "Starting ${request.tool}…")
-            val process = ToolEngine.openProcess(command)
-            activeProcess = process
-
-            var percent = -1
-            ToolEngine.consumeOutput(process) { rawLine ->
-                AppLog.log("Job", "out: $rawLine")
-                synchronized(log) {
-                    if (log.size < 500) log += rawLine
-                }
-                val newPercent = parsePercent(rawLine)
-                val clean = cleanLogLine(rawLine)
-                if (newPercent != null && newPercent != percent) {
-                    percent = newPercent
-                    updateRunning(id, progress = newPercent / 100f, detail = if (clean.isNotBlank()) clean.take(120) else "Working… $newPercent%")
-                } else if (clean.isNotBlank() && !clean.contains("progress", ignoreCase = true) &&
-                    (clean.contains("warning", ignoreCase = true) || clean.contains("error", ignoreCase = true))
-                ) {
-                    updateRunning(id, detail = clean.take(120))
-                }
-            }
-            val exit = process.waitFor()
-            activeProcess = null
+            val exit = runTool(command) { percent, detail -> updateRunning(id, progress = percent / 100f, detail = detail) }
             AppLog.log("Job", "Exit code: $exit (cancelled=$cancelRequested)")
 
             if (cancelRequested) {
                 cleanup(tempDir)
-                _status.value = JobStatus.Cancelled(id, request.kind, title)
+                _status.value = JobStatus.Cancelled(id, request.kind, title, System.currentTimeMillis() - started)
                 return
             }
             if (exit != 0) {
-                val tail = synchronized(log) { log.takeLast(14).joinToString("\n") }
                 val message = synchronized(log) {
-                    log.lastOrNull { it.contains("error", ignoreCase = true) }
+                    log.map(::cleanLogLine).lastOrNull { it.contains("error", ignoreCase = true) }
                         ?: log.lastOrNull { it.isNotBlank() }
                 } ?: "The native tool exited with code $exit."
-                cleanup(tempDir)
-                val cleanMessage = cleanLogLine(message)
-                AppLog.log("Job", "Failed: $cleanMessage\n$tail")
-                _status.value = JobStatus.Failed(id, request.kind, title, cleanMessage, tail)
+                fail(cleanLogLine(message))
                 return
+            }
+
+            // ---- Optional second step: FFmpeg container conversion ----
+            val convertArgs = request.convertArgs
+            if (convertArgs != null && request.convertTool != null) {
+                updateRunning(id, detail = "Converting with FFmpeg…")
+                val convertCommand = listOf(request.convertTool) + convertArgs.map(::resolve)
+                val convertExit = runTool(convertCommand) { percent, detail -> updateRunning(id, progress = percent / 100f, detail = detail) }
+                AppLog.log("Job", "Convert exit code: $convertExit (cancelled=$cancelRequested)")
+                if (cancelRequested) {
+                    cleanup(tempDir)
+                    _status.value = JobStatus.Cancelled(id, request.kind, title, System.currentTimeMillis() - started)
+                    return
+                }
+                if (convertExit != 0) {
+                    val message = synchronized(log) {
+                        log.map(::cleanLogLine).lastOrNull { it.contains("error", ignoreCase = true) || it.contains("invalid", ignoreCase = true) }
+                            ?: log.lastOrNull { it.isNotBlank() }
+                    } ?: "FFmpeg exited with code $convertExit."
+                    fail("FFmpeg could not convert the file. $message")
+                    return
+                }
             }
 
             // ---- Save the produced files to the user's destination folder ----
@@ -219,12 +282,7 @@ object JobManager {
             val dir = Uri.parse(request.outputTreeUri)
             val tree = DocumentFile.fromTreeUri(appContext, dir)
             if (tree == null || !tree.exists() || !tree.isDirectory || !tree.canWrite()) {
-                cleanup(tempDir)
-                _status.value = JobStatus.Failed(
-                    id, request.kind, title,
-                    "The destination folder is not available. Choose the folder again, then retry.",
-                    synchronized(log) { log.takeLast(10).joinToString("\n") },
-                )
+                fail("The destination folder is not available. Choose the folder again, then retry.")
                 return
             }
 
@@ -240,12 +298,7 @@ object JobManager {
                     .orEmpty()
             }
             if (items.isEmpty()) {
-                cleanup(tempDir)
-                _status.value = JobStatus.Failed(
-                    id, request.kind, title,
-                    "The tool finished, but it did not produce any output files.",
-                    synchronized(log) { log.takeLast(10).joinToString("\n") },
-                )
+                fail("The tool finished, but it did not produce any output files.")
                 return
             }
 
@@ -276,21 +329,17 @@ object JobManager {
                 append("Saved ${saved.size} ${if (saved.size == 1) "file" else "files"} to ${tree.name ?: "the destination folder"}.")
                 if (missing > 0) append(" $missing requested item${if (missing == 1) " was" else "s were"} not present in the file.")
             }
-            _status.value = JobStatus.Succeeded(id, request.kind, title, message, saved, elapsed)
+            _status.value = JobStatus.Succeeded(id, request.kind, title, message, saved, elapsed, fullLog())
         } catch (e: CancellationException) {
             cleanup(tempDir)
-            _status.value = JobStatus.Cancelled(id, request.kind, title)
+            _status.value = JobStatus.Cancelled(id, request.kind, title, System.currentTimeMillis() - started)
             throw e
         } catch (e: Exception) {
             activeProcess = null
-            cleanup(tempDir)
-            val tail = synchronized(log) { log.takeLast(14).joinToString("\n") }
-            AppLog.log("Job", "Exception: ${e.message}\n$tail")
-            _status.value = JobStatus.Failed(
-                id, request.kind, title,
-                e.message ?: "The job failed.",
-                tail,
-            )
+            fail(e.message ?: "The job failed.")
+        } finally {
+            activeProcess = null
+            if (wakeLock != null) runCatching { if (wakeLock.isHeld) wakeLock.release() }
         }
     }
 
@@ -328,6 +377,13 @@ object JobManager {
         "mka" -> "audio/x-matroska"
         "mks" -> "application/x-matroska"
         "mk3d" -> "video/x-matroska-3d"
+        "mp4", "m4v" -> "video/mp4"
+        "m4a" -> "audio/mp4"
+        "mov" -> "video/quicktime"
+        "ts" -> "video/mp2t"
+        "avi" -> "video/x-msvideo"
+        "flv" -> "video/x-flv"
+        "ogg", "ogv", "oga" -> "audio/ogg"
         "xml" -> "application/xml"
         else -> "application/octet-stream"
     }

@@ -6,13 +6,23 @@ Create, inspect, extract and edit Matroska files on Android.
 
 ## Features
 
-- **Home**: engine check, quick actions and recent files.
-- **Mux**: add source files, choose tracks and edit per-track name, language, default and forced flags. Add attachments, chapters and tags, pick the container (MKV, WebM, MKA, MKS, MK3D), split output, and pass extra arguments. A readable command preview is shown before you run.
-- **Inspect**: container, track, attachment and chapter details, plus the full `mkvinfo` tree.
-- **Extract**: pull tracks, timestamps, attachments, chapters and tags into a folder.
-- **Edit**: change the header title, per-track properties and chapters on a working copy, with a chapter timeline.
+The app has four tabs: **Home**, **Lab**, **Inspect** and **Settings**.
 
-Everything runs on the device. No network is needed for any of these tasks.
+- **Home**: engine check, quick actions and recent files.
+- **Lab**: one workspace for muxing, editing and extracting.
+  - **Tracks**: add input files, keep or drop each track, drag tracks into the output order, and set the name, language, default and forced flags. **All** and **None** select or clear every track.
+  - **Metadata**: segment title, keep-from-source toggles, global tags and extra arguments.
+  - **Chapters & extras**: edit chapters, pick a chapter file, and add attachments.
+  - **Output**: output name, container and split. **Auto** follows MKVToolNix rules: MKV when a video track is kept, MKA for audio only, MKS for subtitles only. You can also export WebM, MKA, MKS, MK3D, MP4, MOV, MPEG-TS, M4A, AVI, FLV or Ogg.
+  - **Extract**: pull tracks, timestamps, attachments, chapters and tags into a folder.
+  - A readable command preview is shown before you run.
+- **Inspect**: **General**, **Video**, **Audio**, **Subtitles**, **Chapters & extras** and the full `mkvinfo` element tree. One card per track. **Use in Lab** sends the file to the Lab.
+- **Settings**: Appearance (theme mode, Material You colours, palettes, Lite mode), General (default output folder, staging), Notifications (push toggle, battery optimization), Updates (built-in app update checker), Engine (tool status, stress test, bug report log) and About (Report issue, Licenses).
+- **Non-Matroska files**: a light FFmpeg build converts MP4, MOV, AVI, TS and other input files to Matroska first, and converts exports to non-Matroska containers with stream copy. Video and audio are never re-encoded.
+- **Job result window**: when a job ends, a window in the app shows the result, the time it took and the full log. Failed logs are red and can be saved as a text file.
+- **Tablets and landscape**: the tab bar becomes a side rail on wide screens.
+
+All jobs run on the device. Network is used only for the core update check (Developer mode), the app update check and opening links.
 
 ## Install
 
@@ -46,8 +56,11 @@ A different fingerprint means the APK did not come from this pipeline. Do not in
 ## How it works
 
 - The native tools come from the Termux `mkvtoolnix` 104.0 aarch64 package. They are bundled in `app/src/main/jniLibs/arm64-v8a/` as `lib*.so` files with RUNPATH set to `${ORIGIN}`. Versioned library names such as `libQt6Core.so.6` were rewritten to plain `.so` names so Android extracts and loads them.
-- Android Storage Access Framework content is copied to app-private staging storage because the native tools need real file paths. Outputs go to a temp folder and are copied to the folder you choose.
-- One job runs at a time in a foreground `JobService`. The UI observes the job state.
+- A light FFmpeg 7.1 build ships as `libffmpeg.so` (static, LGPL-2.1-or-later, about 4 MB, stream copy and text subtitles only, no video or audio encoders). `scripts/build-ffmpeg.sh` builds it from the FFmpeg 7.1 source with the Android NDK.
+  - Import: non-Matroska files get a Matroska working copy made with FFmpeg stream copy before Lab, Inspect or Extract use them.
+  - Export: for MP4, MOV, MPEG-TS, M4A, AVI, FLV and Ogg, mkvmerge first writes a Matroska file and FFmpeg then moves the streams into the new container. Video and audio are copied, never re-encoded.
+- Android Storage Access Framework content is copied to app-private staging storage because the native tools need real file paths. Outputs go to a temp folder and are copied to the folder you choose (or straight to the default folder when that setting is on).
+- One job runs at a time in a foreground `JobService` with a partial wake lock, so jobs keep running with the screen off. The UI observes the job state.
 - The UI uses Jetpack Compose with Material 3.
 
 ## Build
@@ -64,14 +77,22 @@ Gradle never signs a release build. It reads no keystore and no environment vari
 
 Toolchain: Gradle 8.13, Android Gradle Plugin 8.13.2, Kotlin 2.2.21, Compose BOM 2025.12.01 (Material 3 1.4.0). The `MaterialExpressiveTheme` wrapper needs Material 3 1.5.0, which needs AGP 9.1 and compileSdk 37, so the app uses the Material 3 1.4.0 color, shape and type tokens.
 
+The prebuilt FFmpeg binary is committed in `app/src/main/jniLibs/arm64-v8a/libffmpeg.so`. To rebuild it, use the Android NDK r27 and the FFmpeg 7.1 source:
+
+```bash
+scripts/build-ffmpeg.sh /path/to/ffmpeg-7.1 /path/to/android-ndk-r27 \
+    app/src/main/jniLibs/arm64-v8a/libffmpeg.so
+```
+
 ## Privacy
 
-MKV Forge has no analytics, no ads and no tracking, and it collects no personal data. It uses the internet for two things only:
+MKV Forge has no analytics, no ads and no tracking, and it collects no personal data. It uses the internet for three things only:
 
-1. In Developer mode, the core update check reads the public MKVToolNix tag list from the Codeberg API.
-2. The About section loads the project owner's GitHub profile picture.
+1. The app update checker reads the latest MKV Forge release from the GitHub API. You can turn it off in **Settings → Updates**.
+2. In Developer mode, the core update check reads the public MKVToolNix tag list from the Codeberg API.
+3. **Report issue** and the release page buttons open the GitHub website in your browser.
 
-Both requests send nothing about you or your files.
+All requests send nothing about you or your files.
 
 ## Licenses and source
 
@@ -94,4 +115,4 @@ If you redistribute the app or its APK, you must also give the recipients the so
 
 ## Credits
 
-MKV Forge runs the `mkvmerge`, `mkvinfo`, `mkvextract` and `mkvpropedit` tools from [MKVToolNix](https://mkvtoolnix.download/) by Moritz Bunkus and contributors. The native builds come from the [Termux](https://github.com/termux/termux-packages) project. Thanks to every upstream author listed in [`NOTICE.md`](NOTICE.md).
+MKV Forge runs the `mkvmerge`, `mkvinfo`, `mkvextract` and `mkvpropedit` tools from [MKVToolNix](https://mkvtoolnix.download/) by Moritz Bunkus and contributors. The native builds come from the [Termux](https://github.com/termux/termux-packages) project. Container conversion uses [FFmpeg](https://ffmpeg.org/) 7.1 (LGPL-2.1-or-later), built without GPL components and with stream copy only. Thanks to every upstream author listed in [`NOTICE.md`](NOTICE.md).

@@ -6,11 +6,13 @@ package org.mkvforge.mobile.engine
 import org.mkvforge.mobile.model.AttachmentDraft
 import org.mkvforge.mobile.model.ContainerFormat
 import org.mkvforge.mobile.model.EditDraft
+import org.mkvforge.mobile.model.ExportFormat
 import org.mkvforge.mobile.model.ExtraFileDraft
 import org.mkvforge.mobile.model.MuxDraft
 import org.mkvforge.mobile.model.SourceDraft
 import org.mkvforge.mobile.model.SplitMode
 import org.mkvforge.mobile.model.TrackDraft
+import org.mkvforge.mobile.model.TrackRef
 import org.mkvforge.mobile.model.sanitizeFileName
 import kotlin.math.roundToLong
 
@@ -25,6 +27,7 @@ object CommandBuilder {
     const val MKVEXTRACT = "mkvextract"
     const val MKVPROPEDIT = "mkvpropedit"
     const val MKVINFO = "mkvinfo"
+    const val FFMPEG = "ffmpeg"
 
     // -----------------------------------------------------------------------------------------
     // mkvmerge
@@ -34,6 +37,8 @@ object CommandBuilder {
         draft: MuxDraft,
         outputPath: String,
         displayPaths: Map<String, String>? = null,
+        chaptersXmlToken: String? = null,
+        dropChapters: Boolean = false,
     ): List<String> {
         fun shown(path: String): String = displayPaths?.get(path) ?: path
         val args = mutableListOf<String>()
@@ -45,9 +50,19 @@ object CommandBuilder {
             args += "--title"
             args += it
         }
-        draft.chapterFile?.let {
-            args += "--chapters"
-            args += shown(it.path)
+        if (dropChapters) {
+            args += "--no-chapters"
+        } else {
+            when {
+                chaptersXmlToken != null -> {
+                    args += "--chapters"
+                    args += shown(chaptersXmlToken)
+                }
+                draft.chapterFile != null -> {
+                    args += "--chapters"
+                    args += shown(draft.chapterFile.path)
+                }
+            }
         }
         draft.tagsFile?.let {
             args += "--global-tags"
@@ -57,7 +72,7 @@ object CommandBuilder {
             args += "--attach-file"
             args += shown(attachment.path)
         }
-        if (draft.format == ContainerFormat.WEBM) args += "--webm"
+        if (draft.resolvedContainer == ContainerFormat.WEBM) args += "--webm"
 
         when (draft.splitMode) {
             SplitMode.None -> Unit
@@ -77,8 +92,24 @@ object CommandBuilder {
         // valid global mkvmerge switch. Per-file options can be added with an extra input.
         args += tokenizeArgs(draft.extraArgs)
 
+        // ---- Output track order ----
+        val ready = draft.sources.filter { it.isReady && it.info != null }
+        val sourceIndex = ready.withIndex().associate { (index, source) -> source.id to index }
+        val included = ready.flatMap { source -> source.tracks.filter { it.included }.map { TrackRef(source.id, it.trackId) } }
+        if (included.isNotEmpty()) {
+            val ordered = draft.trackOrder.filter { it in included } + included.filterNot { it in draft.trackOrder }
+            val spec = ordered.mapNotNull { ref ->
+                val index = sourceIndex[ref.sourceId] ?: return@mapNotNull null
+                "$index:${ref.trackId}"
+            }
+            if (spec.isNotEmpty()) {
+                args += "--track-order"
+                args += spec.joinToString(",")
+            }
+        }
+
         // ---- Per source file: selectors, source toggles, track options, then the file ----
-        for (source in draft.sources) {
+        for (source in ready) {
             if (!source.isReady || source.info == null) continue
             appendTrackSelection(args, source)
             if (!draft.keepSourceAttachments) args += "--no-attachments"
@@ -150,8 +181,59 @@ object CommandBuilder {
         for (attachment in draft.attachments) maps[attachment.path] = attachment.name
         // Build against a synthetic output path, then map it to the destination folder label.
         maps["__preview_output__"] = previewOutput
-        val args = buildMuxCommand(draft, "__preview_output__", maps)
+        maps["__preview_chapters__"] = "chapters.xml"
+        val args = buildMuxCommand(
+            draft = draft,
+            outputPath = "__preview_output__",
+            displayPaths = maps,
+            chaptersXmlToken = if (draft.chaptersDirty) "__preview_chapters__" else null,
+            dropChapters = draft.chaptersDirty && draft.chapterFile == null,
+        )
         return formatCommand(MKVMERGE, args, maps)
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // FFmpeg container conversion (stream copy only)
+    // -----------------------------------------------------------------------------------------
+
+    fun hasIncludedSubtitles(draft: MuxDraft): Boolean =
+        draft.readySources.flatMap { it.tracks }.any { it.included && it.kind == org.mkvforge.mobile.model.TrackKind.Subtitle }
+
+    /**
+     * Builds FFmpeg arguments that move the streams of a Matroska file into another container.
+     * Streams are copied, so video and audio are never re-encoded. Only text subtitles may be
+     * converted (for example to mov_text for MP4).
+     */
+    fun buildFfmpegArgs(
+        inputPath: String,
+        outputPath: String,
+        format: ExportFormat,
+        hasSubtitles: Boolean,
+    ): List<String> {
+        val args = mutableListOf("-hide_banner", "-nostdin", "-y", "-i", inputPath)
+        when (format) {
+            ExportFormat.MP4, ExportFormat.MOV -> {
+                args += listOf("-map", "0", "-c", "copy")
+                if (hasSubtitles) args += listOf("-c:s", "mov_text")
+                args += listOf("-movflags", "+faststart")
+            }
+            ExportFormat.M4A -> args += listOf("-vn", "-sn", "-map", "0:a:0", "-c:a", "copy", "-movflags", "+faststart")
+            ExportFormat.OGG -> args += listOf("-vn", "-sn", "-map", "0:a:0", "-c:a", "copy")
+            ExportFormat.AVI, ExportFormat.FLV -> args += listOf("-map", "0", "-c", "copy", "-sn")
+            ExportFormat.TS -> args += listOf("-map", "0", "-c", "copy")
+            else -> args += listOf("-map", "0", "-c", "copy")
+        }
+        args += outputPath
+        return args
+    }
+
+    fun previewFfmpegCommand(draft: MuxDraft, destinationLabel: String, muxedName: String = "muxed.mkv"): String {
+        val outputName = draft.outputFileName
+        val maps = LinkedHashMap<String, String>()
+        maps[muxedName] = muxedName
+        maps[outputName] = "$destinationLabel/$outputName"
+        val args = buildFfmpegArgs(muxedName, outputName, draft.finalExportFormat, hasIncludedSubtitles(draft))
+        return formatCommand(FFMPEG, args, maps)
     }
 
     // -----------------------------------------------------------------------------------------

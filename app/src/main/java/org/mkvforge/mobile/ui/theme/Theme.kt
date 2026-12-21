@@ -4,6 +4,7 @@
 package org.mkvforge.mobile.ui.theme
 
 import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -11,12 +12,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -25,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import org.mkvforge.mobile.model.ThemeMode
+import org.mkvforge.mobile.model.ThemePalette
 
 val Lime = Color(0xFFBDF25A)
 val Ink = Color(0xFF0A0F13)
@@ -228,9 +233,72 @@ private val AppTypography = Typography(
 
 val LocalMkvDarkTheme = staticCompositionLocalOf { true }
 
+/** Lite mode: simpler visuals and fewer animations. */
+val LocalLiteMode = staticCompositionLocalOf { false }
+
+private data class Accent(
+    val primary: Color,
+    val onPrimary: Color,
+    val primaryContainer: Color,
+    val onPrimaryContainer: Color,
+    val secondary: Color,
+    val onSecondary: Color,
+    val secondaryContainer: Color,
+    val onSecondaryContainer: Color,
+    val tertiary: Color,
+    val onTertiary: Color,
+    val tertiaryContainer: Color,
+    val onTertiaryContainer: Color,
+)
+
+private fun c(hex: Long) = Color(hex)
+
+private fun Accent.applyTo(base: ColorScheme): ColorScheme = base.copy(
+    primary = primary,
+    onPrimary = onPrimary,
+    primaryContainer = primaryContainer,
+    onPrimaryContainer = onPrimaryContainer,
+    secondary = secondary,
+    onSecondary = onSecondary,
+    secondaryContainer = secondaryContainer,
+    onSecondaryContainer = onSecondaryContainer,
+    tertiary = tertiary,
+    onTertiary = onTertiary,
+    tertiaryContainer = tertiaryContainer,
+    onTertiaryContainer = onTertiaryContainer,
+    surfaceTint = primary,
+    inversePrimary = primaryContainer,
+)
+
+private fun paletteAccents(palette: ThemePalette): Pair<Accent, Accent> = when (palette) {
+    ThemePalette.Lime, ThemePalette.Slate -> Pair(
+        Accent(c(0xFF476800), c(0xFFFFFFFF), c(0xFFC9F47F), c(0xFF122000), c(0xFF8B5000), c(0xFFFFFFFF), c(0xFFFFDCC4), c(0xFF2F1400), c(0xFF006685), c(0xFFFFFFFF), c(0xFFBCEAFF), c(0xFF001F2B)),
+        Accent(c(0xFFBDF25A), c(0xFF142300), c(0xFF2E4A00), c(0xFFD8FF90), c(0xFFFFB486), c(0xFF4D2500), c(0xFF673600), c(0xFFFFDCC5), c(0xFF83D5FF), c(0xFF003549), c(0xFF004D68), c(0xFFC3E8FF)),
+    )
+    ThemePalette.Ocean -> Pair(
+        Accent(c(0xFF006783), c(0xFFFFFFFF), c(0xFFBCE9FF), c(0xFF001F2B), c(0xFF476800), c(0xFFFFFFFF), c(0xFFD4EE8B), c(0xFF142000), c(0xFF3F5C8A), c(0xFFFFFFFF), c(0xFFD7E3FF), c(0xFF0A1B35)),
+        Accent(c(0xFF7AD7FF), c(0xFF003545), c(0xFF00506A), c(0xFFC4E7FF), c(0xFFBDF25A), c(0xFF142300), c(0xFF2E4A00), c(0xFFD8FF90), c(0xFFA9C7FF), c(0xFF0A3260), c(0xFF234A7A), c(0xFFD7E3FF)),
+    )
+    ThemePalette.Violet -> Pair(
+        Accent(c(0xFF7D3CB0), c(0xFFFFFFFF), c(0xFFF0DBFF), c(0xFF2C0051), c(0xFF006B5B), c(0xFFFFFFFF), c(0xFF9BF2DC), c(0xFF00201B), c(0xFF9C4051), c(0xFFFFFFFF), c(0xFFFFD9DE), c(0xFF40000F)),
+        Accent(c(0xFFD8B4FE), c(0xFF3B0A63), c(0xFF54198A), c(0xFFF0DBFF), c(0xFF7FDCC5), c(0xFF00382E), c(0xFF005144), c(0xFF9BF2DC), c(0xFFFFB2BD), c(0xFF5E1022), c(0xFF7D2939), c(0xFFFFD9DE)),
+    )
+    ThemePalette.Rose -> Pair(
+        Accent(c(0xFFA83A5A), c(0xFFFFFFFF), c(0xFFFFD9E1), c(0xFF400014), c(0xFF755B00), c(0xFFFFFFFF), c(0xFFFFE082), c(0xFF241A00), c(0xFF47617C), c(0xFFFFFFFF), c(0xFFD0E4FF), c(0xFF001D36)),
+        Accent(c(0xFFFFB1C1), c(0xFF65002A), c(0xFF8B1F40), c(0xFFFFD9E1), c(0xFFE6C349), c(0xFF3D2E00), c(0xFF574300), c(0xFFFFE082), c(0xFFAFC9E8), c(0xFF17324C), c(0xFF304964), c(0xFFD0E4FF)),
+    )
+    ThemePalette.Amber -> Pair(
+        Accent(c(0xFF7A5600), c(0xFFFFFFFF), c(0xFFFFDEA6), c(0xFF271900), c(0xFF006A6A), c(0xFFFFFFFF), c(0xFF9CF1EF), c(0xFF002020), c(0xFF8C4A60), c(0xFFFFFFFF), c(0xFFFFD9E3), c(0xFF3A071D)),
+        Accent(c(0xFFFFCC66), c(0xFF402D00), c(0xFF5C3D00), c(0xFFFFDEA6), c(0xFF7ED7D5), c(0xFF003736), c(0xFF00504F), c(0xFF9CF1EF), c(0xFFFFB1CA), c(0xFF541E33), c(0xFF70354A), c(0xFFFFD9E3)),
+    )
+}
+
 @Composable
 fun MkvTheme(
     themeMode: ThemeMode = ThemeMode.System,
+    dynamicColor: Boolean = false,
+    palette: ThemePalette = ThemePalette.Slate,
+    liteMode: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val dark = when (themeMode) {
@@ -238,7 +306,17 @@ fun MkvTheme(
         ThemeMode.Light -> false
         ThemeMode.Dark -> true
     }
-    val colors = if (dark) DarkColors else LightColors
+    val context = LocalContext.current
+    val colors = when {
+        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        palette == ThemePalette.Slate || palette == ThemePalette.Lime -> if (dark) DarkColors else LightColors
+        else -> {
+            val (light, darkAccent) = paletteAccents(palette)
+            (if (dark) darkAccent else light).applyTo(if (dark) DarkColors else LightColors)
+        }
+    }
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
@@ -249,7 +327,7 @@ fun MkvTheme(
             }
         }
     }
-    CompositionLocalProvider(LocalMkvDarkTheme provides dark) {
+    CompositionLocalProvider(LocalMkvDarkTheme provides dark, LocalLiteMode provides liteMode) {
         // Expressive theme: bold tonal color roles, very round shape scale and a heavy display
         // type scale. Material 3 1.4 exposes these tokens through MaterialTheme; the dedicated
         // MaterialExpressiveTheme wrapper only became public in Material 3 1.5 (AGP 9.1+).

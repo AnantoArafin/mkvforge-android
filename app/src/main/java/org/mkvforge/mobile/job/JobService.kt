@@ -22,8 +22,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.mkvforge.mobile.MainActivity
 import org.mkvforge.mobile.R
+import org.mkvforge.mobile.data.AppPreferences
 
-/** Keeps a running mux/extract/edit job alive and visible while the app is in the background. */
+/** Keeps a running job alive while the app is in the background and posts the result. */
 class JobService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -31,7 +32,7 @@ class JobService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        createChannel()
+        createChannels()
         val initial = buildNotification(JobManager.status.value)
         ServiceCompat.startForeground(
             this,
@@ -50,6 +51,7 @@ class JobService : Service() {
                         ServiceCompat.stopForeground(this@JobService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                         foregroundStarted = false
                     }
+                    postResult(status)
                     stopSelf()
                 }
             }
@@ -79,29 +81,40 @@ class JobService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun createChannel() {
+    private fun createChannels() {
         val manager = getSystemService(NotificationManager::class.java)
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            "Mux and extract jobs",
-            NotificationManager.IMPORTANCE_LOW,
-        ).apply {
-            description = "Progress for running MKV Forge jobs"
-            setShowBadge(false)
-        }
-        manager.createNotificationChannel(channel)
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHANNEL_ID,
+                "Running jobs",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                description = "Progress for running MKV Forge jobs"
+                setShowBadge(false)
+            },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                RESULT_CHANNEL_ID,
+                "Job results",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "Shown when a job finishes, fails or is cancelled"
+            },
+        )
     }
 
+    private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
+        this,
+        0,
+        Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
     private fun buildNotification(status: JobStatus): Notification {
-        val openIntent = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_mkv)
-            .setContentIntent(openIntent)
+            .setContentIntent(openAppIntent())
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
@@ -143,13 +156,44 @@ class JobService : Service() {
         return builder.build()
     }
 
+    /** Posts the system notification with the result. The system shows it as a pop-up banner. */
+    private fun postResult(status: JobStatus) {
+        val prefs = AppPreferences(this)
+        if (!prefs.notificationsEnabled) return
+        val title = when (status) {
+            is JobStatus.Succeeded -> "${status.kind.label} finished"
+            is JobStatus.Failed -> "${status.kind.label} failed"
+            is JobStatus.Cancelled -> "${status.kind.label} cancelled"
+            else -> return
+        }
+        val text = when (status) {
+            is JobStatus.Succeeded -> status.message
+            is JobStatus.Failed -> status.message
+            is JobStatus.Cancelled -> "The job stopped before it finished."
+            else -> ""
+        }
+        val notification = NotificationCompat.Builder(this, RESULT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_mkv)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(openAppIntent())
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        runCatching { NotificationManagerCompat.from(this).notify(RESULT_NOTIFICATION_ID, notification) }
+    }
+
     private fun updateNotification(notification: Notification) {
         runCatching { NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, notification) }
     }
 
     companion object {
         const val CHANNEL_ID = "mkv_jobs"
+        const val RESULT_CHANNEL_ID = "mkv_results"
         const val NOTIFICATION_ID = 4201
+        const val RESULT_NOTIFICATION_ID = 4202
         const val ACTION_CANCEL = "org.mkvforge.mobile.action.CANCEL_JOB"
     }
 }

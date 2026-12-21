@@ -32,6 +32,8 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Tune
@@ -86,7 +88,6 @@ fun HomeScreen(
     runningJob: JobStatus.Running?,
     onCycleTheme: () -> Unit,
     onRefreshEngine: () -> Unit,
-    onOpenSettings: () -> Unit,
     onNavigate: (AppDestination) -> Unit,
     onOpenRecent: (RecentFile) -> Unit,
     onRemoveRecent: (RecentFile) -> Unit,
@@ -95,7 +96,7 @@ fun HomeScreen(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 8.dp, bottom = 124.dp),
+        contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 8.dp, bottom = org.mkvforge.mobile.ui.components.LocalBottomDockInset.current + 26.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item {
@@ -124,17 +125,11 @@ fun HomeScreen(
                     contentDescription = "Change theme (${themeMode.label})",
                     onClick = onCycleTheme,
                 )
-                Spacer(Modifier.width(8.dp))
-                SoftIconButton(
-                    icon = Icons.Rounded.Settings,
-                    contentDescription = "Settings and engine check",
-                    onClick = onOpenSettings,
-                )
             }
         }
 
         item {
-            HeroCard(onNewMux = { onNavigate(AppDestination.Mux) }, onInspect = onInspectFile)
+            HeroCard(onNewLab = { onNavigate(AppDestination.Lab) }, onInspect = onInspectFile)
         }
 
         if (runningJob != null) {
@@ -160,30 +155,30 @@ fun HomeScreen(
                         onClick = { onInspectFile() },
                     ),
                     right = QuickTool(
+                        title = "Lab",
+                        blurb = "Mux, edit, convert and extract",
+                        icon = Icons.Rounded.Tune,
+                        container = MaterialTheme.colorScheme.secondaryContainer,
+                        content = MaterialTheme.colorScheme.onSecondaryContainer,
+                        onClick = { onNavigate(AppDestination.Lab) },
+                    ),
+                )
+                QuickToolRow(
+                    left = QuickTool(
                         title = "Extract",
                         blurb = "Pull out tracks, fonts and chapters",
                         icon = Icons.Rounded.CallSplit,
                         container = MaterialTheme.colorScheme.primaryContainer,
                         content = MaterialTheme.colorScheme.onPrimaryContainer,
-                        onClick = { onNavigate(AppDestination.Extract) },
-                    ),
-                )
-                QuickToolRow(
-                    left = QuickTool(
-                        title = "Edit header",
-                        blurb = "Title, track flags and chapters",
-                        icon = Icons.Rounded.Tune,
-                        container = MaterialTheme.colorScheme.secondaryContainer,
-                        content = MaterialTheme.colorScheme.onSecondaryContainer,
-                        onClick = { onNavigate(AppDestination.Edit) },
+                        onClick = { onNavigate(AppDestination.Lab) },
                     ),
                     right = QuickTool(
-                        title = "Mux",
-                        blurb = "Combine media into one Matroska file",
-                        icon = Icons.Rounded.CallMerge,
+                        title = "Settings",
+                        blurb = "Theme, jobs, updates and engine",
+                        icon = Icons.Rounded.Settings,
                         container = MaterialTheme.colorScheme.surfaceContainerHighest,
                         content = MaterialTheme.colorScheme.onSurface,
-                        onClick = { onNavigate(AppDestination.Mux) },
+                        onClick = { onNavigate(AppDestination.Settings) },
                     ),
                 )
             }
@@ -194,7 +189,7 @@ fun HomeScreen(
                 title = "Recent files",
                 subtitle = if (recents.isEmpty()) null else "${recents.size} staged ${if (recents.size == 1) "file" else "files"}",
                 trailing = if (recents.isNotEmpty()) {
-                    { TextButton(onClick = { onNavigate(AppDestination.Inspect) }) { Text("Open another") } }
+                    { TextButton(onClick = onInspectFile) { Text("Open another") } }
                 } else null,
             )
         }
@@ -263,20 +258,28 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HeroCard(onNewMux: () -> Unit, onInspect: () -> Unit) {
+private fun HeroCard(onNewLab: () -> Unit, onInspect: () -> Unit) {
+    val lite = org.mkvforge.mobile.ui.theme.LocalLiteMode.current
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(32.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(Lime, Color(0xFF8DE8B4), Aqua),
-                    start = Offset.Zero,
-                    end = Offset.Infinite,
-                ),
+            .then(
+                if (lite) {
+                    Modifier.background(MaterialTheme.colorScheme.primaryContainer)
+                } else {
+                    Modifier.background(
+                        Brush.linearGradient(
+                            colors = listOf(Lime, Color(0xFF8DE8B4), Aqua),
+                            start = Offset.Zero,
+                            end = Offset.Infinite,
+                        ),
+                    )
+                },
             ),
     ) {
-        Canvas(modifier = Modifier.matchParentSize()) {
+        val ink = if (lite) MaterialTheme.colorScheme.onPrimaryContainer else Ink
+        if (!lite) Canvas(modifier = Modifier.matchParentSize()) {
             val w = size.width
             val h = size.height
             drawCircle(color = Ink.copy(alpha = 0.07f), radius = w * 0.34f, center = Offset(w * 0.95f, h * 0.05f))
@@ -304,11 +307,11 @@ private fun HeroCard(onNewMux: () -> Unit, onInspect: () -> Unit) {
             drawPath(mPath, color = Ink.copy(alpha = 0.22f), style = Stroke(width = w * 0.03f, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
         }
         Column(modifier = Modifier.padding(22.dp)) {
-            Surface(shape = CircleShape, color = Ink.copy(alpha = 0.10f)) {
+            Surface(shape = CircleShape, color = ink.copy(alpha = 0.10f)) {
                 Text(
-                    text = "Core 104 · native engine",
+                    text = "Core 104 · FFmpeg · native engine",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Ink,
+                    color = ink,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                 )
             }
@@ -316,29 +319,29 @@ private fun HeroCard(onNewMux: () -> Unit, onInspect: () -> Unit) {
             Text(
                 text = "Remix your media.\nKeep every bit.",
                 style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Black, fontSize = 31.sp, lineHeight = 34.sp),
-                color = Ink,
+                color = ink,
                 modifier = Modifier.padding(end = 70.dp),
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                text = "Mux, inspect, extract and edit Matroska files without re-encoding a single frame.",
+                text = "Mux, inspect, extract, edit and convert media without re-encoding a single frame.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = Ink.copy(alpha = 0.78f),
+                color = ink.copy(alpha = 0.78f),
                 modifier = Modifier.padding(end = 54.dp),
             )
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(onClick = onNewMux, shape = CircleShape, color = Ink, contentColor = Lime) {
+                Surface(onClick = onNewLab, shape = CircleShape, color = if (lite) MaterialTheme.colorScheme.primary else ink, contentColor = if (lite) MaterialTheme.colorScheme.onPrimary else Lime) {
                     Row(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("New mux", style = MaterialTheme.typography.labelLarge)
+                        Text("New Lab job", style = MaterialTheme.typography.labelLarge)
                     }
                 }
-                Surface(onClick = onInspect, shape = CircleShape, color = Ink.copy(alpha = 0.12f), contentColor = Ink) {
+                Surface(onClick = onInspect, shape = CircleShape, color = ink.copy(alpha = 0.12f), contentColor = ink) {
                     Row(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -394,7 +397,7 @@ private fun EngineStrip(engine: EngineStatus, onRefreshEngine: () -> Unit) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = when {
-                        ready -> "Engine ${version ?: "104.0"} · ${engine.toolCount} tools · ${engine.abi}"
+                        ready -> "Engine ${version ?: "104.0"} · ${engine.toolCount} tools" + (if (engine.ffmpegReady) " + FFmpeg" else "") + " · ${engine.abi}"
                         !engine.checked -> "Starting mkvmerge, mkvinfo, mkvextract and mkvpropedit"
                         else -> engine.message ?: "The bundled tools could not start."
                     },
