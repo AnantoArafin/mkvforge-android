@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.0.12 — License and source fixes
+
+- Corrected the license notices.
+  - The release notes no longer say the combined APK is GPL-3.0-or-later. The APK is now described as separately licensed parts.
+  - The app code is GPL-2.0-or-later. It is distributed under GPL-3.0-or-later terms because of the linked Apache-2.0 libraries.
+  - The bundled MKVToolNix tools are separate programs under GPL-2.0.
+- Added the copyright holders of the app and the bundled libraries to `NOTICE.md`.
+- Added the Qt third-party attribution pointer and the Qt trademark notice to `NOTICE.md`.
+- The source bundle now includes the upstream source of every bundled GPL and LGPL library.
+  - `scripts/library-sources.txt` pins each tarball with its SHA-256 value, and the bundle step fails if a source is missing.
+- Cleaned up the old releases.
+  - Old release notes now say they are superseded.
+  - The debug-signed APKs are removed from the old releases. The tags and notes stay.
+
 ## v1.0.11 — Bug fixes, notification prompt and the signed release pipeline
 
 - Fixed the notification prompt so it shows on the first launch.
