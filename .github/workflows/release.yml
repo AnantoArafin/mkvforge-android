@@ -262,7 +262,7 @@ jobs:
 
           - This app is **unofficial**. It is not the official MKVToolNix app and is not connected to the MKVToolNix project.
           - The app is built with AI (vibe coded) from ideas, direction and bug reports by the project owner.
-          - App license: GNU GPL v2 or later. The combined APK includes LGPL-3.0 and Apache-2.0 components and is therefore distributed under GPL-3.0-or-later terms.
+          - App license: GNU GPL v2 or later (distributed under GPL-3.0-or-later terms because of linked Apache-2.0 libraries). The bundled MKVToolNix tools are separate programs under GPL-2.0.
           - Source code for every binary in this release is in the release asset \`MKVForge-source-${TAG}.tar.gz\`. As a written offer, valid for at least three years from this release date, you can also request the source in the repository's GitHub Issues.
           - MKVToolNix is named only to identify the upstream command line tools that the app runs.
 
