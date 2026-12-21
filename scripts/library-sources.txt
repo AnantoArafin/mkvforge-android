@@ -1,0 +1,7 @@
+qt6-qtbase	https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz	cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53	qtbase-everywhere-src-6.12.1.tar.xz
+libebml	https://github.com/Matroska-Org/libebml/archive/refs/tags/release-1.4.7.tar.gz	c55c5528e7510bc41b574dcac47bc6e3503fb3b9e78ad8c42541bf07d5ed71a9	release-1.4.7.tar.gz
+libmatroska	https://github.com/Matroska-Org/libmatroska/archive/refs/tags/release-1.7.2.tar.gz	ef1104f1d77971ac95a33ae6184656fc5ddb51232ca542c31c31daaa493fe204	release-1.7.2.tar.gz
+glib	https://download.gnome.org/sources/glib/2.90/glib-2.90.3.tar.xz	03210c169b2e5f122fd7e12070c7423f4fbf9139cecdeb9c6a11ef4d46773574	glib-2.90.3.tar.xz
+libiconv	https://mirrors.kernel.org/gnu/libiconv/libiconv-1.19.1.tar.gz	9a06844846d664d7122161700c10a64480d7c7bcead3091925a785b38c91edab	libiconv-1.19.1.tar.gz
+libgmp	https://mirrors.kernel.org/gnu/gmp/gmp-6.3.0.tar.xz	a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898	gmp-6.3.0.tar.xz
+libdvdread	https://downloads.videolan.org/pub/videolan/libdvdread/7.1.1/libdvdread-7.1.1.tar.xz	a0d47876548bec806774bbf8dbf20bb19ba139464383156b32eb8e59915b90a9	libdvdread-7.1.1.tar.xz
