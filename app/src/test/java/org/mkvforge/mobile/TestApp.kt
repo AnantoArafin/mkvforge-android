@@ -19,6 +19,11 @@ class TestApp : Application() {
             file.setExecutable(true)
         }
         applicationInfo.nativeLibraryDir = dir.absolutePath
+        runCatching {
+            val field = android.os.Build::class.java.getField("SUPPORTED_ABIS")
+            field.isAccessible = true
+            field.set(null, arrayOf("arm64-v8a"))
+        }
         ToolEngine.initialize(this)
         JobManager.initialize(this)
     }
