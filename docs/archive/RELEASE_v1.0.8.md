@@ -25,4 +25,4 @@ The app looked only for the word "Matroska", so it marked a real Matroska file a
 
 - Architecture: arm64-v8a only.
 - Install over an older version to keep your data.
-- This app is unofficial. It is not the official MKVToolNix app. It is built with AI (vibe coded) from ideas, direction and bug reports by the project owner.
+- This app is unofficial. It is not the official MKVToolNix app. It is built with AI tools from ideas, direction and bug reports by the project owner.

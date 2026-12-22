@@ -846,7 +846,7 @@ private fun AboutTab(
                     )
                 }
                 Text(
-                    "Independent app inspired by MKVToolNix. Not affiliated with or supervised by the MKVToolNix project. Built with AI.",
+                    "MKV Forge is an independent app. It runs the MKVToolNix command line tools and is not affiliated with or endorsed by the MKVToolNix project. Built with AI tools.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -953,7 +953,7 @@ private fun AboutTab(
         }
     }
     Banner(
-        "MKV Forge is an independent app inspired by the MKVToolNix project. It is not affiliated with, endorsed by, or supervised by the MKVToolNix project. The app is built with AI; the project owner provides ideas, direction and bug reports.",
+        "MKV Forge is an independent app. It runs the MKVToolNix command line tools and is not affiliated with or endorsed by the MKVToolNix project. The app is built with AI tools; the project owner provides ideas, direction and bug reports.",
         isWarning = true,
     )
     if (showLicenses) {

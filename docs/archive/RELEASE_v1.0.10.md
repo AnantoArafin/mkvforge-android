@@ -22,5 +22,5 @@ Download `MKVForge-arm64-v8a-v1.0.10.apk` and install it on an arm64 Android pho
 ## Notes
 
 - This app is independent. It is not the official MKVToolNix app and is not connected to the MKVToolNix project.
-- The app is built with AI (vibe coded) from ideas, direction and bug reports by the project owner.
+- The app is built with AI tools from ideas, direction and bug reports by the project owner.
 - Source code: https://github.com/AnantoArafin/mkvforge-android
