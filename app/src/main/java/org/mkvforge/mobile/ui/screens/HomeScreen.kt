@@ -26,6 +26,8 @@ import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Movie
@@ -40,7 +42,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +74,9 @@ import org.mkvforge.mobile.ui.theme.Tangerine
 
 private val ENGINE_VERSION_REGEX = Regex("v?([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)")
 
+/** Recent files shown on Home before the "show all" button. */
+private const val RECENTS_PREVIEW = 3
+
 @Composable
 fun HomeScreen(
     engine: EngineStatus,
@@ -80,9 +89,12 @@ fun HomeScreen(
     onNavigate: (AppDestination) -> Unit,
     onOpenRecent: (RecentFile) -> Unit,
     onRemoveRecent: (RecentFile) -> Unit,
+    onClearRecents: () -> Unit,
     onInspectFile: () -> Unit,
     onCancelJob: () -> Unit,
 ) {
+    var showAllRecents by rememberSaveable { mutableStateOf(false) }
+    val visibleRecents = if (showAllRecents) recents else recents.take(RECENTS_PREVIEW)
     val draft = mux.draft
     val workspaceActive = draft.sources.isNotEmpty()
     val keptTracks = draft.orderedTracks.count { it.second.included }
@@ -228,17 +240,30 @@ fun HomeScreen(
                     title = "Recent files",
                     subtitle = "Tap to inspect. Files stay on this device.",
                     trailing = {
-                        TextButton(onClick = { onNavigate(AppDestination.Lab) }) { Text("Lab") }
+                        TextButton(onClick = onClearRecents) { Text("Clear all") }
                     },
                 )
             }
-            items(count = recents.size, key = { index -> recents[index].path }) { index ->
-                val recent = recents[index]
+            items(count = visibleRecents.size, key = { index -> visibleRecents[index].path }) { index ->
+                val recent = visibleRecents[index]
                 RecentFileCard(
                     recent = recent,
                     onClick = { onOpenRecent(recent) },
                     onRemove = { onRemoveRecent(recent) },
                 )
+            }
+            if (recents.size > RECENTS_PREVIEW) {
+                item {
+                    TextButton(onClick = { showAllRecents = !showAllRecents }, modifier = Modifier.fillMaxWidth()) {
+                        Icon(
+                            if (showAllRecents) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (showAllRecents) "Show fewer" else "Show all ${recents.size}")
+                    }
+                }
             }
         } else {
             item {

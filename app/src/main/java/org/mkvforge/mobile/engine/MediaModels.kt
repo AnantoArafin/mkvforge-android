@@ -17,6 +17,8 @@ data class EngineStatus(
     val abi: String = "",
     val ffmpegReady: Boolean = false,
     val ffmpegVersion: String? = null,
+    /** Why FFmpeg did not start, when it could not be used. */
+    val ffmpegError: String? = null,
 ) {
     val toolCount: Int get() = tools.size
 }

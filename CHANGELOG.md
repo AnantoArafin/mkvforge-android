@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.1.1 — Tighter Lab, cleaner Inspect and a fixed FFmpeg
+
+### Changed
+- **Lab input files card.** The imported files and the add options sit in one card. The card shows a file count, starts folded after the first import, folds again when a new file lands, and **Add** opens a small menu with **Add one file** and **Add many files**. The Lab sub-tabs are now under this card.
+- **Inspect is flatter.** The big file card is gone and a plain line shows the file name, container, title, tracks, duration and size. The track mix with the Other count moved to the top, and the duplicate stat rows are gone.
+- **Settings starts on About.** Only the About section is open. The engine, output and theme pills at the top are gone.
+- **Home recent files show three.** A **Show all** button opens the rest, and a **Clear all** button empties the list. Staged files are kept.
+- **The bottom tab bar is smaller.** Lower padding and smaller icons.
+- **Smoother track drag.** Rows glide to their new place, and the dragged row lifts with a small scale and shadow.
+
+### Fixed
+- **FFmpeg could not start.** The bundled FFmpeg is a static file. Android often installs it without the execute bit, and the system linker cannot run a static file. The app now sets the execute bit and runs the file itself first. The Engine list shows FFmpeg again, with the real error text when it still fails.
+
 ## v2.1.0 — Revamped tabs and a clearer Home
 
 ### Changed

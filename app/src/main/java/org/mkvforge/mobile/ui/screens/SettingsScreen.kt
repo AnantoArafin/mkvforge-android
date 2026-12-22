@@ -96,7 +96,6 @@ import org.mkvforge.mobile.ui.StressUiState
 import org.mkvforge.mobile.ui.components.Banner
 import org.mkvforge.mobile.ui.components.DestinationRow
 import org.mkvforge.mobile.ui.components.LocalBottomDockInset
-import org.mkvforge.mobile.ui.components.MiniStat
 import org.mkvforge.mobile.ui.components.ScreenHeader
 import org.mkvforge.mobile.ui.components.ScreenHorizontalPadding
 import org.mkvforge.mobile.ui.components.SectionHeader
@@ -179,29 +178,6 @@ fun SettingsScreen(
         item {
             Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)) {
                 ScreenHeader(title = "Settings", subtitle = "Theme, output, notifications, updates and engine.")
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    MiniStat(
-                        value = if (engine.ready) "Ready" else if (engine.checked) "Check" else "…",
-                        label = "Engine",
-                        icon = Icons.Rounded.Bolt,
-                        modifier = Modifier.weight(1f),
-                        container = if (engine.ready) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                        content = if (engine.ready) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                    )
-                    MiniStat(
-                        value = if (destinationSet) "Set" else "None",
-                        label = "Output",
-                        icon = Icons.Rounded.Folder,
-                        modifier = Modifier.weight(1f),
-                    )
-                    MiniStat(
-                        value = themeMode.label,
-                        label = "Theme",
-                        icon = Icons.Rounded.Palette,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
                 Spacer(Modifier.height(14.dp))
             }
         }
@@ -760,7 +736,12 @@ private fun EngineTab(
             EngineToolRow(
                 label = "ffmpeg · container convert (stream copy)",
                 version = engine.ffmpegVersion,
-                missing = if (engine.checked && !engine.ffmpegReady) "Not available on this device" else null,
+                missing = when {
+                    engine.ffmpegVersion != null -> null
+                    !engine.checked -> "Checking…"
+                    engine.ffmpegError != null -> engine.ffmpegError
+                    else -> "Not available on this device"
+                },
             )
             if (engine.checked && !engine.ready && engine.message != null) {
                 var copied by remember { mutableStateOf(false) }
@@ -820,7 +801,7 @@ private fun EngineToolRow(label: String, version: String?, missing: String? = nu
             if (version != null) {
                 Text(version, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             } else if (missing != null) {
-                Text(missing, style = MaterialTheme.typography.labelSmall, color = Tangerine, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(missing, style = MaterialTheme.typography.labelSmall, color = Tangerine, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }
         if (version != null) {

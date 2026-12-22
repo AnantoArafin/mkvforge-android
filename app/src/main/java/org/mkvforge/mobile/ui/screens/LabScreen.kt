@@ -3,7 +3,9 @@
 
 package org.mkvforge.mobile.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,9 +54,10 @@ import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -68,17 +71,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -222,32 +229,19 @@ fun LabScreen(
                         }
                     },
                 )
-                if (draft.sources.isNotEmpty()) {
+                if (draft.sources.isNotEmpty() || state.tab == 4) {
                     Spacer(Modifier.height(12.dp))
+                    if (draft.sources.isNotEmpty()) {
+                        LabSourcesCard(
+                            draft = draft,
+                            onRemoveSource = onRemoveSource,
+                            onAddSingleSource = onAddSingleSource,
+                            onAddSources = onAddSources,
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
                     PillTabs(tabs = LAB_TABS, selectedIndex = state.tab, onSelect = onSetTab)
                     Spacer(Modifier.height(10.dp))
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MiniStat(
-                            value = draft.sources.size.toString(),
-                            label = if (draft.sources.size == 1) "File" else "Files",
-                            icon = Icons.Rounded.FolderOpen,
-                            modifier = Modifier.weight(1f),
-                        )
-                        MiniStat(
-                            value = draft.orderedTracks.count { it.second.included }.toString(),
-                            label = "Tracks kept",
-                            icon = Icons.Rounded.Tune,
-                            modifier = Modifier.weight(1f),
-                        )
-                        MiniStat(
-                            value = draft.finalExportFormat.extension.uppercase(),
-                            label = "Output",
-                            icon = Icons.Rounded.Movie,
-                            modifier = Modifier.weight(1f),
-                            container = MaterialTheme.colorScheme.primaryContainer,
-                            content = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
                 }
                 Spacer(Modifier.height(4.dp))
             }
@@ -264,8 +258,6 @@ fun LabScreen(
                     engine = engine,
                     runningJob = runningJob,
                     bottomInset = bottomInset,
-                    onAddSingleSource = onAddSingleSource,
-                    onAddSources = onAddSources,
                     onRemoveSource = onRemoveSource,
                     onUpdateTrack = onUpdateTrack,
                     onSetAllTracks = onSetAllTracks,
@@ -502,8 +494,6 @@ private fun LabTracksTab(
     engine: EngineStatus,
     runningJob: JobStatus.Running?,
     bottomInset: androidx.compose.ui.unit.Dp,
-    onAddSingleSource: () -> Unit,
-    onAddSources: () -> Unit,
     onRemoveSource: (String) -> Unit,
     onUpdateTrack: (String, Int, (TrackDraft) -> TrackDraft) -> Unit,
     onSetAllTracks: (String, Boolean) -> Unit,
@@ -516,7 +506,6 @@ private fun LabTracksTab(
     val density = LocalDensity.current
     val thresholdPx = with(density) { 46.dp.toPx() }
     val reorder = remember { ReorderState(thresholdPx) }
-    var showImportChoice by remember { mutableStateOf(false) }
     val moveTrack by rememberUpdatedState(onMoveTrack)
     val rowCount by rememberUpdatedState(rows.size)
 
@@ -530,69 +519,7 @@ private fun LabTracksTab(
         }
         if (runningJob != null) item { RunningBanner(runningJob, onCancelJob) }
 
-        item {
-            WorkbenchCard {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Input files", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                            Text(
-                                "${draft.sources.size} ${if (draft.sources.size == 1) "file" else "files"} · MP4, MOV, AVI, TS and more are converted to Matroska first",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        FilledTonalButton(onClick = { showImportChoice = true }, shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 14.dp)) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text("Add files")
-                        }
-                    }
-                    draft.sources.forEachIndexed { index, source ->
-                        SourceRow(
-                            index = index,
-                            source = source,
-                            onRemove = { onRemoveSource(source.id) },
-                        )
-                    }
-                }
-            }
-        }
-
-        if (draft.sources.isEmpty()) {
-            item {
-                EmptyStateCard(
-                    icon = Icons.Rounded.Tune,
-                    title = "Start a Lab job",
-                    body = "Add one or more media files. Keep or drop tracks, drag them into order, rename them and set their language. The same job can also convert to MKV, MP4 and more.",
-                    actionLabel = "Add source files",
-                    onAction = onAddSources,
-                    compact = true,
-                )
-            }
-            item {
-                WorkbenchCard {
-                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Text("One job, three kinds of work", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                        FeatureRow(Icons.Rounded.Tune, "Mux", "Join tracks from many files into one clean file")
-                        FeatureRow(
-                            icon = Icons.Rounded.Description,
-                            title = "Edit",
-                            body = "Rename tracks, set language, default and forced flags",
-                            container = MaterialTheme.colorScheme.tertiaryContainer,
-                            content = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                        FeatureRow(
-                            icon = Icons.Rounded.CallSplit,
-                            title = "Extract",
-                            body = "Pull tracks, chapters and attachments back out",
-                            container = MaterialTheme.colorScheme.secondaryContainer,
-                            content = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                    }
-                }
-            }
-        } else if (rows.isNotEmpty()) {
+        if (rows.isNotEmpty()) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -618,6 +545,8 @@ private fun LabTracksTab(
                     "${pair.first.id}:${pair.second.trackId}"
                 },
             ) { index ->
+                // Keeps the rows gliding to their new spot after a drag step.
+                val animatePlacement = Modifier.animateItem()
                 val pair = rows[index]
                 val source = pair.first
                 val track = pair.second
@@ -633,12 +562,14 @@ private fun LabTracksTab(
                         onDragCancel = { reorder.end() },
                     )
                 }
-                TrackRow(
-                    track = track,
-                    dragging = reorder.index == index,
-                    onChange = { transform -> onUpdateTrack(source.id, track.trackId, transform) },
-                    dragHandleModifier = handleModifier,
-                )
+                Box(modifier = animatePlacement) {
+                    TrackRow(
+                        track = track,
+                        dragging = reorder.index == index,
+                        onChange = { transform -> onUpdateTrack(source.id, track.trackId, transform) },
+                        dragHandleModifier = handleModifier,
+                    )
+                }
             }
         } else {
             item {
@@ -650,18 +581,108 @@ private fun LabTracksTab(
             }
         }
     }
-    if (showImportChoice) {
-        ImportChoiceDialog(
-            onDismiss = { showImportChoice = false },
-            onPickOne = {
-                showImportChoice = false
-                onAddSingleSource()
-            },
-            onPickMany = {
-                showImportChoice = false
-                onAddSources()
-            },
-        )
+}
+
+/**
+ * The imported files card. It starts collapsed after the first import, so the tabs and the
+ * track list stay near the top. Adding more files opens a small dropdown.
+ */
+@Composable
+private fun LabSourcesCard(
+    draft: MuxDraft,
+    onRemoveSource: (String) -> Unit,
+    onAddSingleSource: () -> Unit,
+    onAddSources: () -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var addMenuOpen by remember { mutableStateOf(false) }
+    var lastCount by remember { mutableIntStateOf(draft.sources.size) }
+    // Fold the list back up as soon as a new import lands.
+    LaunchedEffect(draft.sources.size) {
+        if (draft.sources.size > lastCount) expanded = false
+        lastCount = draft.sources.size
+    }
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { expanded = !expanded }
+                        .padding(vertical = 2.dp),
+                ) {
+                    Text("Input files", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        "${draft.sources.size} ${if (draft.sources.size == 1) "file" else "files"} · ${if (expanded) "tap to hide" else "tap to show"}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Box {
+                    FilledTonalButton(
+                        onClick = { addMenuOpen = true },
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Add")
+                    }
+                    DropdownMenu(expanded = addMenuOpen, onDismissRequest = { addMenuOpen = false }) {
+                        DropdownMenuItem(
+                            text = { Text("Add one file") },
+                            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                            onClick = {
+                                addMenuOpen = false
+                                onAddSingleSource()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Add many files") },
+                            leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+                            onClick = {
+                                addMenuOpen = false
+                                onAddSources()
+                            },
+                        )
+                    }
+                }
+                Icon(
+                    Icons.Rounded.ExpandMore,
+                    contentDescription = if (expanded) "Hide file list" else "Show file list",
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .clickable { expanded = !expanded }
+                        .padding(2.dp)
+                        .rotate(if (expanded) 180f else 0f),
+                )
+            }
+            AnimatedVisibility(visible = expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    draft.sources.forEachIndexed { index, source ->
+                        SourceRow(
+                            index = index,
+                            source = source,
+                            onRemove = { onRemoveSource(source.id) },
+                        )
+                    }
+                    Text(
+                        "MP4, MOV, AVI, TS and more are converted to Matroska first",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -729,14 +750,19 @@ private fun TrackRow(
     onChange: ((TrackDraft) -> TrackDraft) -> Unit,
     dragHandleModifier: Modifier,
 ) {
+    val scale by animateFloatAsState(if (dragging) 1.03f else 1f, label = "trackDragScale")
     Surface(
         shape = MaterialTheme.shapes.large,
         color = if (track.included) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(
-            1.dp,
+            if (dragging) 2.dp else 1.dp,
             if (dragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (track.included) 0.4f else 0.2f),
         ),
-        modifier = Modifier.fillMaxWidth(),
+        shadowElevation = if (dragging) 8.dp else 0.dp,
+        modifier = Modifier.fillMaxWidth().graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        },
     ) {
         Column(modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -865,26 +891,6 @@ private fun TrackMetadataEditor(
             onDismiss = { showLanguage = false },
         )
     }
-}
-
-/** Asks how many files to import before the system picker opens. */
-@Composable
-private fun ImportChoiceDialog(
-    onDismiss: () -> Unit,
-    onPickOne: () -> Unit,
-    onPickMany: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Import files") },
-        text = { Text("Add one file, or add many files at the same time.") },
-        confirmButton = {
-            TextButton(onClick = onPickOne) { Text("One file") }
-        },
-        dismissButton = {
-            TextButton(onClick = onPickMany) { Text("Multiple files") }
-        },
-    )
 }
 
 /** The first Lab screen before any file is added. */

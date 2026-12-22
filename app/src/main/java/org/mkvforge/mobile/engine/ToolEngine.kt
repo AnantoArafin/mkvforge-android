@@ -40,6 +40,16 @@ object ToolEngine {
 
     private fun shouldUseLinker(): Boolean = useLinker ?: linkerAvailable()
 
+    /**
+     * Android extracts native files without the execute bit on many devices. A dynamic tool can
+     * still run through linker64, but a static FFmpeg cannot, so its bit must be set first.
+     */
+    private fun makeExecutable(file: File): Boolean {
+        if (file.canExecute()) return true
+        runCatching { file.setExecutable(true, false) }
+        return file.canExecute()
+    }
+
     fun hasTool(tool: String): Boolean = binary(tool).let {
         it.isFile && (it.canExecute() || (linkerAvailable() && it.canRead()))
     }
@@ -59,8 +69,8 @@ object ToolEngine {
         val command = if (viaLinker && linkerAvailable()) {
             listOf(LINKER, exe.absolutePath) + args.drop(1)
         } else {
-            if (!exe.canExecute()) {
-                throw EngineException("The native $tool engine cannot be executed on this device and $LINKER is not available.")
+            if (!makeExecutable(exe)) {
+                throw EngineException("The native $tool engine file is not executable (${exe.absolutePath}).")
             }
             listOf(exe.absolutePath) + args.drop(1)
         }
@@ -218,20 +228,29 @@ object ToolEngine {
             else -> canUseLinker
         }
         val ready = tools.size == names.size
-        // FFmpeg is a static executable, so the linker may refuse it. Try the linker first and
-        // then the file itself, the same way the MKVToolNix tools are checked.
+        // FFmpeg is a static executable, so the linker cannot start it. Run the file itself
+        // first, and set its execute bit when Android extracted it without one.
+        var ffmpegError: String? = null
         val ffmpegVersion = runCatching {
-            if (hasTool(CommandBuilder.FFMPEG)) {
-                val attempts = ffmpegAttemptOrder(canUseLinker)
-                attempts.firstNotNullOfOrNull { viaLinker ->
-                    val result = runBlockingCommand(
-                        listOf(CommandBuilder.FFMPEG, "-version"),
-                        timeoutSeconds = 15,
-                        viaLinker = viaLinker,
-                    )
-                    if (result.exitCode == 0) firstLine(result) else null
+            val ffmpegFile = binary(CommandBuilder.FFMPEG)
+            if (!ffmpegFile.isFile) {
+                ffmpegError = "libffmpeg.so is missing from ${nativeDir.absolutePath}."
+                return@runCatching null
+            }
+            makeExecutable(ffmpegFile)
+            ffmpegAttemptOrder(canUseLinker).firstNotNullOfOrNull { viaLinker ->
+                val result = runBlockingCommand(
+                    listOf(CommandBuilder.FFMPEG, "-version"),
+                    timeoutSeconds = 15,
+                    viaLinker = viaLinker,
+                )
+                if (result.exitCode == 0) {
+                    firstLine(result)
+                } else {
+                    ffmpegError = brief(result) + if (viaLinker) " (linker)" else " (direct)"
+                    null
                 }
-            } else null
+            }
         }.getOrNull()
         val message = if (ready) null else buildString {
             append("Some native tools did not start correctly. Working: ")
@@ -248,6 +267,7 @@ object ToolEngine {
             message = message,
             ffmpegReady = ffmpegVersion != null,
             ffmpegVersion = ffmpegVersion,
+            ffmpegError = ffmpegError,
         )
     }
 
@@ -324,8 +344,9 @@ object ToolEngine {
 
     fun openProcess(args: List<String>): Process = startProcess(args)
 
+    /** FFmpeg is static, so a direct run comes first and the linker is only a fallback. */
     fun ffmpegAttemptOrder(canUseLinker: Boolean): List<Boolean> =
-        if (canUseLinker) listOf(true, false) else listOf(false)
+        if (canUseLinker) listOf(false, true) else listOf(false)
 
     private const val LINKER = "/system/bin/linker64"
 

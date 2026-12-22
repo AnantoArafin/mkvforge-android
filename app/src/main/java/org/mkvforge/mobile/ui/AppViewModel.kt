@@ -546,6 +546,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         notify("Removed from recent files.")
     }
 
+    /** Clears the recent files list only. Staged files stay on the device. */
+    fun clearRecents() {
+        _recents.value = prefs.clearRecents()
+        notify("Recent files cleared.")
+    }
+
     fun clearStagingAndHistory() {
         _recents.value = prefs.clearRecents()
         _mux.value = MuxUiState()

@@ -31,11 +31,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Movie
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Storage
-import androidx.compose.material.icons.rounded.Subtitles
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,7 +50,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,12 +67,10 @@ import org.mkvforge.mobile.ui.components.EmptyStateCard
 import org.mkvforge.mobile.ui.components.FeatureRow
 import org.mkvforge.mobile.ui.components.InfoChip
 import org.mkvforge.mobile.ui.components.LocalBottomDockInset
-import org.mkvforge.mobile.ui.components.MiniStat
 import org.mkvforge.mobile.ui.components.PillTabs
 import org.mkvforge.mobile.ui.components.ScreenHeader
 import org.mkvforge.mobile.ui.components.ScreenHorizontalPadding
 import org.mkvforge.mobile.ui.components.SectionHeader
-import org.mkvforge.mobile.ui.components.StatTile
 import org.mkvforge.mobile.ui.components.TrackKindBadge
 import org.mkvforge.mobile.ui.components.WorkbenchCard
 
@@ -186,32 +179,17 @@ fun InspectScreen(
             val info = state.info
             item {
                 Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FileHeroCard(info)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        MiniStat(
-                            value = info.videoTracks.size.toString(),
-                            label = "Video",
-                            icon = Icons.Rounded.Movie,
-                            modifier = Modifier.weight(1f),
-                            container = MaterialTheme.colorScheme.tertiaryContainer,
-                            content = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                        MiniStat(
-                            value = info.audioTracks.size.toString(),
-                            label = "Audio",
-                            icon = Icons.Rounded.MusicNote,
-                            modifier = Modifier.weight(1f),
-                            container = MaterialTheme.colorScheme.secondaryContainer,
-                            content = MaterialTheme.colorScheme.onSecondaryContainer,
-                        )
-                        MiniStat(
-                            value = info.subtitleTracks.size.toString(),
-                            label = "Subtitles",
-                            icon = Icons.Rounded.Subtitles,
-                            modifier = Modifier.weight(1f),
-                            container = MaterialTheme.colorScheme.primaryContainer,
-                            content = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
+                    FileInfoLine(info)
+                    WorkbenchCard {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text("Track mix", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MixTile("Video", info.videoTracks.size, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, Modifier.weight(1f))
+                                MixTile("Audio", info.audioTracks.size, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.weight(1f))
+                                MixTile("Subs", info.subtitleTracks.size, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.weight(1f))
+                                MixTile("Other", info.otherTracks.size, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
+                            }
+                        }
                     }
                     if (info.errors.isNotEmpty()) Banner(info.errors.joinToString("\n"), isError = true)
                     if (info.warnings.isNotEmpty()) Banner(info.warnings.joinToString("\n"), isWarning = true)
@@ -259,63 +237,27 @@ fun InspectScreen(
     }
 }
 
+/** Plain file line: name, container, title, duration and size. Kept flat, without a card. */
 @Composable
-private fun FileHeroCard(info: Identification) {
-    Surface(
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.Movie, contentDescription = null, modifier = Modifier.size(25.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(info.fileName, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        info.containerType,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.74f),
-                    )
-                }
-            }
-            if (!info.title.isNullOrBlank()) {
-                Spacer(Modifier.height(14.dp))
-                Text("“${info.title}”", style = MaterialTheme.typography.titleMedium, fontStyle = FontStyle.Italic)
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                StatTile(
-                    value = info.tracks.size.toString(),
-                    label = "Tracks",
-                    icon = Icons.Rounded.Movie,
-                    container = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.10f),
-                    content = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.weight(1f),
-                )
-                StatTile(
-                    value = formatDuration(info.durationMs),
-                    label = "Duration",
-                    icon = Icons.Rounded.Schedule,
-                    container = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.10f),
-                    content = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.weight(1f),
-                )
-                StatTile(
-                    value = formatBytes(info.sizeBytes),
-                    label = "Size",
-                    icon = Icons.Rounded.Storage,
-                    container = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.10f),
-                    content = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+private fun FileInfoLine(info: Identification) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Rounded.Movie, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(info.fileName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                listOfNotNull(
+                    info.containerType,
+                    info.title?.takeIf { it.isNotBlank() }?.let { "“$it”" },
+                    info.tracks.size.let { "$it ${if (it == 1) "track" else "tracks"}" },
+                    info.durationMs?.let { formatDuration(it) },
+                    info.sizeBytes?.let { formatBytes(it) },
+                ).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -323,17 +265,6 @@ private fun FileHeroCard(info: Identification) {
 private fun LazyListScope.generalItems(info: Identification) {
     item {
         Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            WorkbenchCard {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Track mix", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MixTile("Video", info.videoTracks.size, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, Modifier.weight(1f))
-                        MixTile("Audio", info.audioTracks.size, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, Modifier.weight(1f))
-                        MixTile("Subs", info.subtitleTracks.size, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer, Modifier.weight(1f))
-                        MixTile("Other", info.otherTracks.size, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
-                    }
-                }
-            }
             WorkbenchCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("General", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)

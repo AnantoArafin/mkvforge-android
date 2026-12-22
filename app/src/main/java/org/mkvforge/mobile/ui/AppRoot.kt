@@ -102,6 +102,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/** Index of the About card in the Settings accordion. */
+private const val SETTINGS_ABOUT_INDEX = 5
+
 private fun destinationIcon(destination: AppDestination): ImageVector = when (destination) {
     AppDestination.Home -> Icons.Rounded.Home
     AppDestination.Lab -> Icons.Rounded.Tune
@@ -139,7 +142,8 @@ private fun AppShell(viewModel: AppViewModel) {
     val terminalStatus by terminalFlow.collectAsStateWithLifecycle(initialValue = null)
     val snackbarHostState = remember { SnackbarHostState() }
     var dismissedJobId by remember { mutableStateOf<String?>(null) }
-    var settingsTab by rememberSaveable { mutableIntStateOf(0) }
+    // Start with only the About section open.
+    var settingsTab by rememberSaveable { mutableIntStateOf(SETTINGS_ABOUT_INDEX) }
     var pendingLogText by remember { mutableStateOf("") }
 
     // Read permissions and battery state again every time the app comes back.
@@ -265,7 +269,7 @@ private fun AppShell(viewModel: AppViewModel) {
         AppBackground {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val wide = maxWidth >= 720.dp
-                val dockInset = if (wide) 18.dp else 98.dp
+                val dockInset = if (wide) 18.dp else 92.dp
                 CompositionLocalProvider(LocalWideLayout provides wide, LocalBottomDockInset provides dockInset) {
                     val content: @Composable () -> Unit = {
                         AnimatedContent(
@@ -402,6 +406,7 @@ private fun HomeRoute(
         onNavigate = viewModel::navigate,
         onOpenRecent = viewModel::openRecent,
         onRemoveRecent = viewModel::removeRecent,
+        onClearRecents = viewModel::clearRecents,
         onInspectFile = onInspectFile,
         onCancelJob = JobManager::cancel,
     )
@@ -590,14 +595,14 @@ private fun BottomBar(
 ) {
     val lite = LocalLiteMode.current
     Surface(
-        modifier = modifier.navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
-        shape = RoundedCornerShape(30.dp),
+        modifier = modifier.navigationBarsPadding().padding(start = 10.dp, end = 10.dp, bottom = 8.dp),
+        shape = RoundedCornerShape(26.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.97f),
         shadowElevation = if (lite) 0.dp else 14.dp,
         tonalElevation = 3.dp,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
     ) {
-        Row(modifier = Modifier.padding(6.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(modifier = Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
             AppDestination.entries.forEach { item ->
                 val selected = item == current
                 val targetContainer = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
@@ -607,14 +612,14 @@ private fun BottomBar(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(RoundedCornerShape(20.dp))
                         .background(container)
                         .clickable { onSelect(item) }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(destinationIcon(item), contentDescription = item.label, tint = content, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.height(3.dp))
+                    Icon(destinationIcon(item), contentDescription = item.label, tint = content, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = item.label,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium),

@@ -10,8 +10,8 @@ import org.mkvforge.mobile.engine.ToolEngine
 class ToolEngineTest {
 
     @Test
-    fun ffmpegTriesLinkerFirstWhenAvailable() {
-        assertEquals(listOf(true, false), ToolEngine.ffmpegAttemptOrder(true))
+    fun ffmpegRunsDirectlyFirstBecauseItIsStatic() {
+        assertEquals(listOf(false, true), ToolEngine.ffmpegAttemptOrder(true))
     }
 
     @Test
