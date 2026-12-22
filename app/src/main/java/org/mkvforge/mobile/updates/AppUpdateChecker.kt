@@ -15,6 +15,7 @@ object AppUpdateChecker {
 
     const val LATEST_API = "https://api.github.com/repos/AnantoArafin/mkvforge-android/releases/latest"
     const val RELEASES_PAGE = "https://github.com/AnantoArafin/mkvforge-android/releases/latest"
+    const val RELEASE_TAG_PAGE = "https://github.com/AnantoArafin/mkvforge-android/releases/tag/"
     const val ISSUES_PAGE = "https://github.com/AnantoArafin/mkvforge-android/issues"
     const val SOURCE_PAGE = "https://github.com/AnantoArafin/mkvforge-android"
 
@@ -47,8 +48,31 @@ object AppUpdateChecker {
         return AppRelease(version, url, root.optString("body").take(600))
     }
 
-    /** Runs the network request. Call this from a background thread. */
+    /** Reads the release tag from the Location header of the /releases/latest redirect. */
+    fun parseRedirectTag(location: String?): String? {
+        val path = location?.trim().orEmpty()
+        if (path.isBlank()) return null
+        val tag = path.substringAfter("/releases/tag/", "").substringBefore('?').substringBefore('#')
+        return tag.takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Runs the network request. Call this from a background thread.
+     *
+     * The GitHub API allows only 60 requests per hour for one address. When it answers with
+     * HTTP 403 (rate limit), the check reads the redirect of the release page instead, which
+     * has no such limit.
+     */
     fun fetchLatest(): AppRelease {
+        val apiError = try {
+            return fetchFromApi()
+        } catch (e: Exception) {
+            e
+        }
+        return fetchFromRedirect() ?: throw apiError
+    }
+
+    private fun fetchFromApi(): AppRelease {
         val connection = (URL(LATEST_API).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 10_000
@@ -60,6 +84,25 @@ object AppUpdateChecker {
             if (code !in 200..299) error("The update server answered with HTTP $code.")
             val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use(BufferedReader::readText)
             return parseLatestRelease(body) ?: error("No published release was found.")
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun fetchFromRedirect(): AppRelease? {
+        val connection = (URL(RELEASES_PAGE).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            instanceFollowRedirects = false
+            setRequestProperty("User-Agent", "MKVForge-Android")
+            setRequestProperty("Accept", "text/html")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 300..399) return null
+            val tag = parseRedirectTag(connection.getHeaderField("Location")) ?: return null
+            val version = parseVersion(tag)?.joinToString(".") ?: return null
+            return AppRelease(version, RELEASE_TAG_PAGE + tag, "")
         } finally {
             connection.disconnect()
         }

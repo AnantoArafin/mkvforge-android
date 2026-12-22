@@ -9,11 +9,16 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,10 +28,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -55,6 +60,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +69,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -94,9 +103,18 @@ import org.mkvforge.mobile.ui.components.WorkbenchCard
 import org.mkvforge.mobile.ui.theme.Tangerine
 import org.mkvforge.mobile.updates.AppUpdateChecker
 import org.mkvforge.mobile.updates.CoreUpdateChecker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
 
 private val SETTINGS_TABS = listOf("Appearance", "General", "Notifications", "Updates", "Engine", "About")
 private const val DEVELOPER_MODE_TAPS = 7
+private const val OWNER_NAME = "AnantoArafin"
+private const val OWNER_URL = "https://github.com/AnantoArafin"
+private const val OWNER_AVATAR_URL = "https://github.com/AnantoArafin.png?size=240"
 
 @Composable
 fun SettingsScreen(
@@ -573,6 +591,7 @@ private fun EngineTab(
             EngineToolRow(
                 label = "ffmpeg · container convert (stream copy)",
                 version = engine.ffmpegVersion,
+                missing = if (engine.checked && !engine.ffmpegReady) "Not available on this device" else null,
             )
             if (engine.checked && !engine.ready && engine.message != null) {
                 var copied by remember { mutableStateOf(false) }
@@ -618,7 +637,7 @@ private fun EngineTab(
 }
 
 @Composable
-private fun EngineToolRow(label: String, version: String?) {
+private fun EngineToolRow(label: String, version: String?, missing: String? = null) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Box(
             modifier = Modifier
@@ -631,6 +650,8 @@ private fun EngineToolRow(label: String, version: String?) {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
             if (version != null) {
                 Text(version, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            } else if (missing != null) {
+                Text(missing, style = MaterialTheme.typography.labelSmall, color = Tangerine, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (version != null) {
@@ -705,6 +726,75 @@ private fun BugLogSection(
 // About
 // ---------------------------------------------------------------------------------------------
 
+private object AvatarCache {
+    val bitmaps = ConcurrentHashMap<String, ImageBitmap>()
+}
+
+@Composable
+private fun rememberGitHubAvatar(url: String): ImageBitmap? {
+    var bitmap by remember(url) { mutableStateOf(AvatarCache.bitmaps[url]) }
+    LaunchedEffect(url) {
+        if (bitmap != null) return@LaunchedEffect
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 8000
+                    readTimeout = 8000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "MKVForge-Android")
+                    setRequestProperty("Accept", "image/png,image/*")
+                }
+                try {
+                    connection.inputStream.use { stream -> BitmapFactory.decodeStream(stream)?.asImageBitmap() }
+                } finally {
+                    connection.disconnect()
+                }
+            }.getOrNull()
+        }
+        if (loaded != null) {
+            AvatarCache.bitmaps[url] = loaded
+            bitmap = loaded
+        }
+    }
+    return bitmap
+}
+
+@Composable
+private fun OwnerRow() {
+    val context = LocalContext.current
+    val avatar = rememberGitHubAvatar(OWNER_AVATAR_URL)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(
+            onClick = { openExternalUrl(context, OWNER_URL) },
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier.size(56.dp),
+        ) {
+            if (avatar != null) {
+                Image(
+                    bitmap = avatar,
+                    contentDescription = OWNER_NAME,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text(OWNER_NAME.take(1), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(OWNER_NAME, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(
+                "Project owner · ideas, direction and bug reports",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AboutTab(
     developerMode: Boolean,
@@ -718,9 +808,17 @@ private fun AboutTab(
     val context = LocalContext.current
     var versionTaps by remember(developerMode) { mutableIntStateOf(0) }
     var showLicenses by remember { mutableStateOf(false) }
+    var linkCopied by remember { mutableStateOf(false) }
+    LaunchedEffect(linkCopied) {
+        if (linkCopied) {
+            delay(2500)
+            linkCopied = false
+        }
+    }
     WorkbenchCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("About", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            OwnerRow()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -767,13 +865,23 @@ private fun AboutTab(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedButton(
-                    onClick = { openExternalUrl(context, AppUpdateChecker.ISSUES_PAGE) },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1f).height(44.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp),
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+                        .combinedClickable(
+                            onClick = { openExternalUrl(context, AppUpdateChecker.ISSUES_PAGE) },
+                            onLongClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                clipboard.setPrimaryClip(ClipData.newPlainText("MKV Forge repository", AppUpdateChecker.SOURCE_PAGE))
+                                linkCopied = true
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text("Report issue", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Report issue", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
                 }
                 OutlinedButton(
                     onClick = { showLicenses = true },
@@ -783,6 +891,13 @@ private fun AboutTab(
                 ) {
                     Text("Licenses", maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            if (linkCopied) {
+                Text(
+                    "Repository link copied.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
         }
     }

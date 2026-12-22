@@ -34,6 +34,16 @@ class AppUpdateCheckerTest {
     }
 
     @Test
+    fun readsTagFromReleaseRedirect() {
+        assertEquals(
+            "v2.0.0",
+            AppUpdateChecker.parseRedirectTag("https://github.com/AnantoArafin/mkvforge-android/releases/tag/v2.0.0"),
+        )
+        assertNull(AppUpdateChecker.parseRedirectTag(null))
+        assertNull(AppUpdateChecker.parseRedirectTag("https://github.com/AnantoArafin/mkvforge-android/releases"))
+    }
+
+    @Test
     fun ignoresDraftAndPrerelease() {
         assertNull(AppUpdateChecker.parseLatestRelease("""{"tag_name":"v2.0.1","draft":true}"""))
         assertNull(AppUpdateChecker.parseLatestRelease("""{"tag_name":"v2.0.1","prerelease":true}"""))

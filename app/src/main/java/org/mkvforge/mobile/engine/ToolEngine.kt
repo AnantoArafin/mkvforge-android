@@ -218,10 +218,19 @@ object ToolEngine {
             else -> canUseLinker
         }
         val ready = tools.size == names.size
+        // FFmpeg is a static executable, so the linker may refuse it. Try the linker first and
+        // then the file itself, the same way the MKVToolNix tools are checked.
         val ffmpegVersion = runCatching {
             if (hasTool(CommandBuilder.FFMPEG)) {
-                val result = runBlockingCommand(listOf(CommandBuilder.FFMPEG, "-version"), timeoutSeconds = 15)
-                if (result.exitCode == 0) firstLine(result) else null
+                val attempts = if (canUseLinker) listOf(true, false) else listOf(false)
+                attempts.firstNotNullOfOrNull { viaLinker ->
+                    val result = runBlockingCommand(
+                        listOf(CommandBuilder.FFMPEG, "-version"),
+                        timeoutSeconds = 15,
+                        viaLinker = viaLinker,
+                    )
+                    if (result.exitCode == 0) firstLine(result) else null
+                }
             } else null
         }.getOrNull()
         val message = if (ready) null else buildString {
@@ -248,16 +257,20 @@ object ToolEngine {
      */
     fun convertToMatroska(inputPath: String, outputPath: String): String? {
         if (!hasTool(CommandBuilder.FFMPEG)) return "The bundled FFmpeg tool is not available on this device."
-        val result = runBlockingCommand(
-            listOf(
-                CommandBuilder.FFMPEG, "-hide_banner", "-nostdin", "-y",
-                "-i", inputPath, "-map", "0", "-c", "copy", outputPath,
-            ),
-            timeoutSeconds = 1800,
+        val args = listOf(
+            CommandBuilder.FFMPEG, "-hide_banner", "-nostdin", "-y",
+            "-i", inputPath, "-map", "0", "-c", "copy", outputPath,
         )
-        if (result.exitCode == 0 && File(outputPath).let { it.isFile && it.length() > 0 }) return null
-        return result.output.lineSequence().lastOrNull { it.isNotBlank() }?.trim()
-            ?: "FFmpeg exited with code ${result.exitCode}."
+        val attempts = if (linkerAvailable()) listOf(true, false) else listOf(false)
+        var last: ProcessResult? = null
+        for (viaLinker in attempts) {
+            runCatching { File(outputPath).delete() }
+            val result = runBlockingCommand(args, timeoutSeconds = 1800, viaLinker = viaLinker)
+            if (result.exitCode == 0 && File(outputPath).let { it.isFile && it.length() > 0 }) return null
+            last = result
+        }
+        return last?.output?.lineSequence()?.lastOrNull { it.isNotBlank() }?.trim()
+            ?: "FFmpeg exited with code ${last?.exitCode ?: -1}."
     }
 
     data class ProcessResult(val exitCode: Int, val output: String)

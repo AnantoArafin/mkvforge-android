@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.0.1 — Small fixes
+
+- **About: the owner row is back.** The name, the GitHub picture and the link to the owner page sit at the top of About again.
+- **Report issue:** a long press on the button copies the repository link. A normal tap still opens the Issues page.
+- **FFmpeg:** the engine check tried only the system linker first. A static FFmpeg can refuse the linker, so the check now also runs the file itself. The FFmpeg line shows its version again, and says "Not available on this device" when both ways fail.
+- **App updates:** when the GitHub API answers with HTTP 403 (rate limit), the check now reads the latest release from the release page redirect. The check no longer fails in this case.
+
 ## v2.0.0 — New Lab workspace, four tabs and FFmpeg conversion
 
 - **New four-tab layout: Home, Lab, Inspect and Settings.**
@@ -30,7 +37,7 @@
   - **General**: a **Use this folder as default** switch with the output folder row right below it. When it is on, exports save straight there and skip the folder question.
   - **Notifications**: a push notification switch. If Android has notifications blocked, the switch opens Android's notification settings. It also has a **Disable battery optimization** button for long jobs with the screen off.
   - **Updates**: a built-in app update checker. It reads the latest GitHub release of MKV Forge, shows if a new version exists, and opens the release page. You can also turn off the check at start.
-  - **About**: cleaned up and matched to the repo. The profile picture, owner row and repository button are gone. **Report issue** opens the GitHub Issues page, and **Licenses** sits next to it in the same row.
+  - **About**: cleaned up and matched to the repo. **Report issue** opens the GitHub Issues page, and **Licenses** sits next to it in the same row.
 - **Job result window.**
   - When a job finishes, a full window opens inside the app. It shows success or failure, the time it took, the saved files, and the full log.
   - Failed jobs show the log in red. You can copy the log or save it as a `.txt` file.
