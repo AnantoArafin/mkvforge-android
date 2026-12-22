@@ -222,7 +222,7 @@ object ToolEngine {
         // then the file itself, the same way the MKVToolNix tools are checked.
         val ffmpegVersion = runCatching {
             if (hasTool(CommandBuilder.FFMPEG)) {
-                val attempts = if (canUseLinker) listOf(true, false) else listOf(false)
+                val attempts = ffmpegAttemptOrder(canUseLinker)
                 attempts.firstNotNullOfOrNull { viaLinker ->
                     val result = runBlockingCommand(
                         listOf(CommandBuilder.FFMPEG, "-version"),
@@ -261,7 +261,7 @@ object ToolEngine {
             CommandBuilder.FFMPEG, "-hide_banner", "-nostdin", "-y",
             "-i", inputPath, "-map", "0", "-c", "copy", outputPath,
         )
-        val attempts = if (linkerAvailable()) listOf(true, false) else listOf(false)
+        val attempts = ffmpegAttemptOrder(linkerAvailable())
         var last: ProcessResult? = null
         for (viaLinker in attempts) {
             runCatching { File(outputPath).delete() }
@@ -323,6 +323,9 @@ object ToolEngine {
     }
 
     fun openProcess(args: List<String>): Process = startProcess(args)
+
+    fun ffmpegAttemptOrder(canUseLinker: Boolean): List<Boolean> =
+        if (canUseLinker) listOf(true, false) else listOf(false)
 
     private const val LINKER = "/system/bin/linker64"
 

@@ -23,6 +23,11 @@ Create, inspect, extract and edit Matroska files on Android.
 ![Home screen](docs/images/home.jpg)
 ![Lab workspace](docs/images/lab.jpg)
 ![Inspect view](docs/images/inspect.jpg)
+![Settings screen](docs/images/settings.jpg)
+
+### Demo
+
+![MKV Forge demo](docs/images/demo.jpg)
 
 ## Install
 
@@ -66,7 +71,7 @@ See [docs/FAQ.md](docs/FAQ.md).
 
 ## Licenses and source
 
-MKV Forge is free software under GPL-2.0-or-later. See [NOTICE.md](NOTICE.md) for full details. Source is offered with every release and on request. See [NOTICE.md](NOTICE.md#source-code-offer).
+MKV Forge is free software under GPL-2.0-or-later. See [NOTICE.md](NOTICE.md) for full details. Source is offered with every release and on request (anantoarafin@gmail.com). See [NOTICE.md](NOTICE.md#source-code-offer).
 
 ## Credits
 
