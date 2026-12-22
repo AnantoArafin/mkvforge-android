@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Storage
@@ -68,8 +69,10 @@ import org.mkvforge.mobile.model.languageLabel
 import org.mkvforge.mobile.ui.InspectUiState
 import org.mkvforge.mobile.ui.components.Banner
 import org.mkvforge.mobile.ui.components.EmptyStateCard
+import org.mkvforge.mobile.ui.components.FeatureRow
 import org.mkvforge.mobile.ui.components.InfoChip
 import org.mkvforge.mobile.ui.components.LocalBottomDockInset
+import org.mkvforge.mobile.ui.components.MiniStat
 import org.mkvforge.mobile.ui.components.PillTabs
 import org.mkvforge.mobile.ui.components.ScreenHeader
 import org.mkvforge.mobile.ui.components.ScreenHorizontalPadding
@@ -109,9 +112,9 @@ fun InspectScreen(
                     subtitle = "See what is inside any Matroska, WebM or media file.",
                     eyebrow = "File inspector",
                 )
-                Spacer(Modifier.height(14.dp))
-                FilledTonalButton(onClick = onPickFile, shape = RoundedCornerShape(18.dp), modifier = Modifier.height(48.dp)) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.height(12.dp))
+                FilledTonalButton(onClick = onPickFile, shape = RoundedCornerShape(16.dp), modifier = Modifier.height(44.dp)) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(if (state.info == null) "Choose a media file" else "Inspect another file")
                 }
@@ -143,12 +146,40 @@ fun InspectScreen(
                     EmptyStateCard(
                         icon = Icons.Rounded.Search,
                         title = "No file loaded",
-                        body = "Pick an MKV, WebM, MP4, MOV or audio file. You get a track list, codec details and, for Matroska files, the native mkvinfo element tree.",
+                        body = "Pick an MKV, WebM, MP4, MOV or audio file. The track list, codec details and element tree show up here.",
                         actionLabel = "Choose a media file",
                         onAction = onPickFile,
+                        compact = true,
                     )
-                    InfoBannerRow(Icons.Rounded.Memory, "Powered by mkvmerge -J and mkvinfo", "Both tools run locally. Nothing is uploaded.")
-                    InfoBannerRow(Icons.Rounded.Tune, "Turn insight into action", "Send the file to the Lab to edit, convert or extract.")
+                    WorkbenchCard {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            SectionHeader(title = "What you get", subtitle = "All tools run locally. Nothing is uploaded.")
+                            FeatureRow(Icons.Rounded.Movie, "Track list", "Every video, audio and subtitle track with its language and flags")
+                            FeatureRow(
+                                icon = Icons.Rounded.Memory,
+                                title = "Codec details",
+                                body = "Codec, resolution, channels, bit depth and more",
+                                container = MaterialTheme.colorScheme.tertiaryContainer,
+                                content = MaterialTheme.colorScheme.onTertiaryContainer,
+                            )
+                            FeatureRow(
+                                icon = Icons.Rounded.Terminal,
+                                title = "Element tree",
+                                body = "The native mkvinfo tree for Matroska files",
+                                container = MaterialTheme.colorScheme.secondaryContainer,
+                                content = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        }
+                    }
+                    SectionHeader(title = "Supported files", subtitle = "Matroska first, other containers when FFmpeg is ready")
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf("MKV", "WebM", "MKA", "MKS", "MP4", "MOV", "AVI", "TS", "FLAC", "MP3").forEach { format ->
+                            InfoChip(text = format, container = MaterialTheme.colorScheme.surfaceContainerHigh, content = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
             }
         } else {
@@ -156,6 +187,32 @@ fun InspectScreen(
             item {
                 Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     FileHeroCard(info)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        MiniStat(
+                            value = info.videoTracks.size.toString(),
+                            label = "Video",
+                            icon = Icons.Rounded.Movie,
+                            modifier = Modifier.weight(1f),
+                            container = MaterialTheme.colorScheme.tertiaryContainer,
+                            content = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                        MiniStat(
+                            value = info.audioTracks.size.toString(),
+                            label = "Audio",
+                            icon = Icons.Rounded.MusicNote,
+                            modifier = Modifier.weight(1f),
+                            container = MaterialTheme.colorScheme.secondaryContainer,
+                            content = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                        MiniStat(
+                            value = info.subtitleTracks.size.toString(),
+                            label = "Subtitles",
+                            icon = Icons.Rounded.Subtitles,
+                            modifier = Modifier.weight(1f),
+                            container = MaterialTheme.colorScheme.primaryContainer,
+                            content = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
                     if (info.errors.isNotEmpty()) Banner(info.errors.joinToString("\n"), isError = true)
                     if (info.warnings.isNotEmpty()) Banner(info.warnings.joinToString("\n"), isWarning = true)
                     if (state.convertedWithFfmpeg) {
@@ -198,23 +255,6 @@ fun InspectScreen(
                 4 -> extrasItems(info, state.treeError, onCopyTree)
                 else -> treeItems(state.tree, state.treeError, onCopyTree)
             }
-        }
-    }
-}
-
-@Composable
-private fun InfoBannerRow(icon: ImageVector, title: String, body: String) {
-    Row(verticalAlignment = Alignment.Top) {
-        Box(
-            modifier = Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(19.dp))
-        }
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

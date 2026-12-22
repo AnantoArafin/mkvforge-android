@@ -205,6 +205,9 @@ private fun AppShell(viewModel: AppViewModel) {
     val pickLabSources = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         viewModel.addMuxSources(uris)
     }
+    val pickLabSingleSource = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) viewModel.addMuxSources(listOf(uri))
+    }
     val pickLabChapter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) viewModel.addMuxChapter(uri)
     }
@@ -284,6 +287,7 @@ private fun AppShell(viewModel: AppViewModel) {
                                 )
                                 AppDestination.Lab -> LabRoute(
                                     viewModel = viewModel,
+                                    onAddSingleSource = { runCatching { pickLabSingleSource.launch(arrayOf("*/*")) } },
                                     onAddSources = { runCatching { pickLabSources.launch(arrayOf("*/*")) } },
                                     onAddChapter = { runCatching { pickLabChapter.launch(arrayOf("*/*")) } },
                                     onAddTags = { runCatching { pickLabTags.launch(arrayOf("*/*")) } },
@@ -385,11 +389,13 @@ private fun HomeRoute(
     val engine by viewModel.engine.collectAsStateWithLifecycle()
     val recents by viewModel.recents.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
+    val muxState by viewModel.mux.collectAsStateWithLifecycle()
     val jobStatus by JobManager.status.collectAsStateWithLifecycle()
     HomeScreen(
         engine = engine,
         recents = recents,
         themeMode = themeMode,
+        mux = muxState,
         runningJob = jobStatus as? JobStatus.Running,
         onCycleTheme = viewModel::cycleTheme,
         onRefreshEngine = viewModel::refreshEngine,
@@ -404,6 +410,7 @@ private fun HomeRoute(
 @Composable
 private fun LabRoute(
     viewModel: AppViewModel,
+    onAddSingleSource: () -> Unit,
     onAddSources: () -> Unit,
     onAddChapter: () -> Unit,
     onAddTags: () -> Unit,
@@ -431,6 +438,7 @@ private fun LabRoute(
         destinationLabel = destinationLabel,
         runningJob = jobStatus as? JobStatus.Running,
         onSetTab = viewModel::setLabTab,
+        onAddSingleSource = onAddSingleSource,
         onAddSources = onAddSources,
         onRemoveSource = viewModel::removeMuxSource,
         onUpdateDraft = viewModel::updateMuxDraft,

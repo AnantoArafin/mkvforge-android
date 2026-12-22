@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Notifications
@@ -69,7 +70,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -93,8 +96,7 @@ import org.mkvforge.mobile.ui.StressUiState
 import org.mkvforge.mobile.ui.components.Banner
 import org.mkvforge.mobile.ui.components.DestinationRow
 import org.mkvforge.mobile.ui.components.LocalBottomDockInset
-import org.mkvforge.mobile.ui.components.LocalWideLayout
-import org.mkvforge.mobile.ui.components.PillTabs
+import org.mkvforge.mobile.ui.components.MiniStat
 import org.mkvforge.mobile.ui.components.ScreenHeader
 import org.mkvforge.mobile.ui.components.ScreenHorizontalPadding
 import org.mkvforge.mobile.ui.components.SectionHeader
@@ -110,7 +112,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
-private val SETTINGS_TABS = listOf("Appearance", "General", "Notifications", "Updates", "Engine", "About")
+private data class SettingsSection(val title: String, val summary: String, val icon: ImageVector)
+
+private val SETTINGS_SECTIONS = listOf(
+    SettingsSection("Appearance", "Theme, palette and lite mode", Icons.Rounded.Palette),
+    SettingsSection("General", "Output folder and staging storage", Icons.Rounded.Folder),
+    SettingsSection("Notifications", "Job results and background work", Icons.Rounded.Notifications),
+    SettingsSection("Updates", "App version and new releases", Icons.Rounded.SystemUpdate),
+    SettingsSection("Engine", "Native tools, stress test and logs", Icons.Rounded.Bolt),
+    SettingsSection("About", "Version, licenses and developer mode", Icons.Rounded.CheckCircle),
+)
 private const val DEVELOPER_MODE_TAPS = 7
 private const val OWNER_NAME = "AnantoArafin"
 private const val OWNER_URL = "https://github.com/AnantoArafin"
@@ -167,72 +178,230 @@ fun SettingsScreen(
     ) {
         item {
             Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)) {
-                ScreenHeader(title = "Settings", subtitle = "Look, jobs, notifications, updates and the native engine.")
+                ScreenHeader(title = "Settings", subtitle = "Theme, output, notifications, updates and engine.")
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    MiniStat(
+                        value = if (engine.ready) "Ready" else if (engine.checked) "Check" else "…",
+                        label = "Engine",
+                        icon = Icons.Rounded.Bolt,
+                        modifier = Modifier.weight(1f),
+                        container = if (engine.ready) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                        content = if (engine.ready) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    )
+                    MiniStat(
+                        value = if (destinationSet) "Set" else "None",
+                        label = "Output",
+                        icon = Icons.Rounded.Folder,
+                        modifier = Modifier.weight(1f),
+                    )
+                    MiniStat(
+                        value = themeMode.label,
+                        label = "Theme",
+                        icon = Icons.Rounded.Palette,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
                 Spacer(Modifier.height(14.dp))
             }
         }
-        item { PillTabs(tabs = SETTINGS_TABS, selectedIndex = tab, onSelect = onSetTab) }
-        item { Spacer(Modifier.height(14.dp)) }
         item {
             Column(
                 modifier = Modifier.padding(horizontal = ScreenHorizontalPadding),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                when (tab) {
-                    0 -> AppearanceTab(
-                        themeMode = themeMode,
-                        palette = palette,
-                        dynamicColor = dynamicColor,
-                        liteMode = liteMode,
-                        onSetTheme = onSetTheme,
-                        onSetPalette = onSetPalette,
-                        onSetDynamicColor = onSetDynamicColor,
-                        onSetLiteMode = onSetLiteMode,
+                SETTINGS_SECTIONS.forEachIndexed { index, section ->
+                    SettingsSectionHeader(
+                        section = section,
+                        expanded = tab == index,
+                        onClick = { onSetTab(if (tab == index) -1 else index) },
                     )
-                    1 -> GeneralTab(
-                        destinationSet = destinationSet,
-                        destinationLabel = destinationLabel,
-                        defaultFolderEnabled = defaultFolderEnabled,
-                        onSetDefaultFolder = onSetDefaultFolder,
-                        onChooseDestination = onChooseDestination,
-                        onClearStaging = onClearStaging,
-                    )
-                    2 -> NotificationsTab(
-                        notificationsAllowed = notificationsAllowed,
-                        notificationsEnabled = notificationsEnabled,
-                        batteryOptimized = batteryOptimized,
-                        onSetNotificationsEnabled = onSetNotificationsEnabled,
-                        onOpenNotificationSettings = onOpenNotificationSettings,
-                        onDisableBatteryOptimization = onDisableBatteryOptimization,
-                    )
-                    3 -> UpdatesTab(
-                        appUpdate = appUpdate,
-                        autoCheckAppUpdates = autoCheckAppUpdates,
-                        onCheckAppUpdates = onCheckAppUpdates,
-                        onSetAutoCheckAppUpdates = onSetAutoCheckAppUpdates,
-                    )
-                    4 -> EngineTab(
-                        engine = engine,
-                        stress = stress,
-                        logRecorder = logRecorder,
-                        onRefreshEngine = onRefreshEngine,
-                        onRunStressTest = onRunStressTest,
-                        onStartLogRecording = onStartLogRecording,
-                        onStopLogRecording = onStopLogRecording,
-                        onSaveLogTxt = onSaveLogTxt,
-                    )
-                    else -> AboutTab(
-                        developerMode = developerMode,
-                        coreUpdate = coreUpdate,
-                        notificationsAllowed = notificationsAllowed,
-                        onEnableDeveloperMode = onEnableDeveloperMode,
-                        onDisableDeveloperMode = onDisableDeveloperMode,
-                        onCheckCoreUpdates = onCheckCoreUpdates,
-                        onSendTestNotification = onSendTestNotification,
-                    )
+                    if (tab != index) return@forEachIndexed
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        SettingsSectionContent(
+                            index = index,
+                            engine = engine,
+                            stress = stress,
+                            logRecorder = logRecorder,
+                            themeMode = themeMode,
+                            palette = palette,
+                            dynamicColor = dynamicColor,
+                            liteMode = liteMode,
+                            destinationSet = destinationSet,
+                            destinationLabel = destinationLabel,
+                            defaultFolderEnabled = defaultFolderEnabled,
+                            notificationsAllowed = notificationsAllowed,
+                            notificationsEnabled = notificationsEnabled,
+                            batteryOptimized = batteryOptimized,
+                            developerMode = developerMode,
+                            coreUpdate = coreUpdate,
+                            appUpdate = appUpdate,
+                            autoCheckAppUpdates = autoCheckAppUpdates,
+                            onSetTheme = onSetTheme,
+                            onSetPalette = onSetPalette,
+                            onSetDynamicColor = onSetDynamicColor,
+                            onSetLiteMode = onSetLiteMode,
+                            onSetDefaultFolder = onSetDefaultFolder,
+                            onChooseDestination = onChooseDestination,
+                            onClearStaging = onClearStaging,
+                            onSetNotificationsEnabled = onSetNotificationsEnabled,
+                            onOpenNotificationSettings = onOpenNotificationSettings,
+                            onDisableBatteryOptimization = onDisableBatteryOptimization,
+                            onCheckAppUpdates = onCheckAppUpdates,
+                            onSetAutoCheckAppUpdates = onSetAutoCheckAppUpdates,
+                            onRefreshEngine = onRefreshEngine,
+                            onRunStressTest = onRunStressTest,
+                            onEnableDeveloperMode = onEnableDeveloperMode,
+                            onDisableDeveloperMode = onDisableDeveloperMode,
+                            onCheckCoreUpdates = onCheckCoreUpdates,
+                            onSendTestNotification = onSendTestNotification,
+                            onStartLogRecording = onStartLogRecording,
+                            onStopLogRecording = onStopLogRecording,
+                            onSaveLogTxt = onSaveLogTxt,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsSectionHeader(
+    section: SettingsSection,
+    expanded: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = if (expanded) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = if (expanded) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (expanded) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceContainerHigh),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(section.icon, contentDescription = null, modifier = Modifier.size(19.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(section.title, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    section.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (expanded) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ExpandMore,
+                contentDescription = if (expanded) "Collapse ${section.title}" else "Open ${section.title}",
+                modifier = Modifier.size(22.dp).rotate(if (expanded) 180f else 0f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionContent(
+    index: Int,
+    engine: EngineStatus,
+    stress: StressUiState,
+    logRecorder: LogRecorderUiState,
+    themeMode: ThemeMode,
+    palette: ThemePalette,
+    dynamicColor: Boolean,
+    liteMode: Boolean,
+    destinationSet: Boolean,
+    destinationLabel: String,
+    defaultFolderEnabled: Boolean,
+    notificationsAllowed: Boolean,
+    notificationsEnabled: Boolean,
+    batteryOptimized: Boolean,
+    developerMode: Boolean,
+    coreUpdate: CoreUpdateUiState,
+    appUpdate: AppUpdateUiState,
+    autoCheckAppUpdates: Boolean,
+    onSetTheme: (ThemeMode) -> Unit,
+    onSetPalette: (ThemePalette) -> Unit,
+    onSetDynamicColor: (Boolean) -> Unit,
+    onSetLiteMode: (Boolean) -> Unit,
+    onSetDefaultFolder: (Boolean) -> Unit,
+    onChooseDestination: () -> Unit,
+    onClearStaging: () -> Unit,
+    onSetNotificationsEnabled: (Boolean) -> Unit,
+    onOpenNotificationSettings: () -> Unit,
+    onDisableBatteryOptimization: () -> Unit,
+    onCheckAppUpdates: () -> Unit,
+    onSetAutoCheckAppUpdates: (Boolean) -> Unit,
+    onRefreshEngine: () -> Unit,
+    onRunStressTest: () -> Unit,
+    onEnableDeveloperMode: () -> Unit,
+    onDisableDeveloperMode: () -> Unit,
+    onCheckCoreUpdates: () -> Unit,
+    onSendTestNotification: () -> Unit,
+    onStartLogRecording: () -> Unit,
+    onStopLogRecording: () -> Unit,
+    onSaveLogTxt: () -> Unit,
+) {
+    when (index) {
+        0 -> AppearanceTab(
+            themeMode = themeMode,
+            palette = palette,
+            dynamicColor = dynamicColor,
+            liteMode = liteMode,
+            onSetTheme = onSetTheme,
+            onSetPalette = onSetPalette,
+            onSetDynamicColor = onSetDynamicColor,
+            onSetLiteMode = onSetLiteMode,
+        )
+        1 -> GeneralTab(
+            destinationSet = destinationSet,
+            destinationLabel = destinationLabel,
+            defaultFolderEnabled = defaultFolderEnabled,
+            onSetDefaultFolder = onSetDefaultFolder,
+            onChooseDestination = onChooseDestination,
+            onClearStaging = onClearStaging,
+        )
+        2 -> NotificationsTab(
+            notificationsAllowed = notificationsAllowed,
+            notificationsEnabled = notificationsEnabled,
+            batteryOptimized = batteryOptimized,
+            onSetNotificationsEnabled = onSetNotificationsEnabled,
+            onOpenNotificationSettings = onOpenNotificationSettings,
+            onDisableBatteryOptimization = onDisableBatteryOptimization,
+        )
+        3 -> UpdatesTab(
+            appUpdate = appUpdate,
+            autoCheckAppUpdates = autoCheckAppUpdates,
+            onCheckAppUpdates = onCheckAppUpdates,
+            onSetAutoCheckAppUpdates = onSetAutoCheckAppUpdates,
+        )
+        4 -> EngineTab(
+            engine = engine,
+            stress = stress,
+            logRecorder = logRecorder,
+            onRefreshEngine = onRefreshEngine,
+            onRunStressTest = onRunStressTest,
+            onStartLogRecording = onStartLogRecording,
+            onStopLogRecording = onStopLogRecording,
+            onSaveLogTxt = onSaveLogTxt,
+        )
+        else -> AboutTab(
+            developerMode = developerMode,
+            coreUpdate = coreUpdate,
+            notificationsAllowed = notificationsAllowed,
+            onEnableDeveloperMode = onEnableDeveloperMode,
+            onDisableDeveloperMode = onDisableDeveloperMode,
+            onCheckCoreUpdates = onCheckCoreUpdates,
+            onSendTestNotification = onSendTestNotification,
+        )
     }
 }
 
