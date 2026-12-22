@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.1.0 — Revamped tabs and a clearer Home
+
+### Changed
+- **Home is a compact dashboard.** One action card starts a job or opens the Lab workspace and shows the file, track and output counts. A quiet strip shows the native engine, and the recent files list shows what you opened last. The large hero, the steps strip and the quick-tool cards are gone.
+- **Lab asks how to import first.** Before a file is added, the Lab shows two clear choices: import one file or import multiple files. The sub-tabs and the output dock appear only after a file is imported.
+- **Tracks are one compact row each.** A keep box, the track type, the codec, a drag handle, and small Default and Forced boxes sit on the same row. Track names and languages moved to the Metadata tab.
+- **Metadata is grouped by track type.** Video, audio, subtitle and other tracks each get their own section.
+- **Settings sections open one at a time.** The old tab pills are replaced by a vertical list. A status strip shows the engine, the output folder and the theme.
+- **Inspect shows more before you pick a file.** The empty state explains what the inspector shows and lists the supported formats. A loaded file shows counts for video, audio and subtitle tracks.
+- **Smaller page titles** on every tab, with a tighter layout.
+- **Build:** Android Gradle Plugin 9 and Gradle 9.9. The Kotlin Android plugin is gone because AGP 9 compiles Kotlin itself.
+
+### Fixed
+- **Lab output dock:** the Start job button no longer sits on the screen before any file is imported.
+- **Track flags:** the Default and Forced boxes now report their checked state to screen readers.
+
 ## v2.0.2 — Documentation and notice updates
 
 ### Added
