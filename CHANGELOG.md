@@ -1,5 +1,20 @@
 # Changelog
 
+## v2.0.2 — Documentation and notice updates
+
+### Added
+- Community files: SECURITY.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md, issue templates, PR template, CODEOWNERS, dependabot.yml, .editorconfig, .gitattributes.
+- Documentation: BUILDING.md, ARCHITECTURE.md, RELEASING.md, FAQ.md, PRIVACY.md.
+
+### Changed
+- README.md is now a short user-facing page. Build, architecture and release details moved to docs/.
+- NOTICE.md: added libffmpeg.so row to the bundled-files table; added FFmpeg copyright holder.
+- LICENSE is now the unmodified GPL-2.0 text. The custom header moved to NOTICE.md.
+- Wording: MKV Forge is an independent app. It runs the MKVToolNix command line tools and is not affiliated with or endorsed by the MKVToolNix project.
+
+### Fixed
+- Count of files in jniLibs verified as 30.
+
 ## v2.0.1 — Small fixes
 
 - **About: the owner row is back.** The name, the GitHub picture and the link to the owner page sit at the top of About again.
