@@ -2,11 +2,11 @@
 
 ## App identity
 
-MKV Forge is an independent app. It is not the official MKVToolNix app, it is not connected to the MKVToolNix project, and it is not endorsed by that project or its author. The name MKVToolNix is used only to name the upstream command line tools that MKV Forge runs.
+MKV Forge is an independent app. It runs the MKVToolNix command line tools and is not affiliated with or endorsed by the MKVToolNix project. The name MKVToolNix is used only to name the upstream command line tools that MKV Forge runs.
 
 The MKVToolNix icons, logo and artwork are not used in this app. The MKV Forge icon is original.
 
-The app is built with AI tools (vibe coded). The project owner provides the ideas, direction and bug reports. Copyright in the app code is claimed to the extent that the law allows for AI-assisted work, including the owner's direction, selection, arrangement and edits. The code is offered under the license below either way.
+The app is built with AI tools AI-assisted. The project owner provides the ideas, direction and bug reports. Copyright in the app code is claimed to the extent that the law allows for AI-assisted work, including the owner's direction, selection, arrangement and edits. The code is offered under the license below either way.
 
 ## App code
 
@@ -14,7 +14,9 @@ Copyright (C) 2026 AnantoArafin.
 
 SPDX-License-Identifier: GPL-2.0-or-later
 
-MKV Forge source code is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 2 of the License, or (at your option) any later version.
+MKV Forge is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 2 of the License, or (at your option) any later version.
+
+The full text of version 2 follows. The text of version 3 is in [`LICENSES/GPL-3.0.txt`](LICENSES/GPL-3.0.txt), because the app code is linked with Apache-2.0 libraries and is therefore distributed under GPL-3.0-or-later terms. The bundled native tools and libraries are separate programs under their own licenses. See [`NOTICE.md`](NOTICE.md).
 
 MKV Forge is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
 
@@ -62,6 +64,7 @@ Termux package index used: `https://packages.termux.dev/apt/termux-main/dists/st
 | Bundled file(s) | Termux package and `.deb` file | Version | License (SPDX) | Upstream source |
 | --- | --- | --- | --- | --- |
 | `libmkvmerge.so`, `libmkvinfo.so`, `libmkvextract.so`, `libmkvpropedit.so` | `mkvtoolnix_104.0_aarch64.deb` (termux-x11) | 104.0 | GPL-2.0 (see above) | <https://codeberg.org/mbunkus/mkvtoolnix> |
+| `libffmpeg.so` | built from source (see FFmpeg section below) | 7.1 | LGPL-2.1-or-later | <https://ffmpeg.org/> |
 | `libQt6Core.so` | `qt6-qtbase_6.12.1-1_aarch64.deb` | 6.12.1-1 | LGPL-3.0-only (used under LGPL-3.0) | <https://code.qt.io/cgit/qt/qtbase.git> |
 | `libebml.so` | `libebml_1.4.7_aarch64.deb` | 1.4.7 | LGPL-2.1-only | <https://github.com/Matroska-Org/libebml> |
 | `libmatroska.so` | `libmatroska_1.7.2_aarch64.deb` | 1.7.2 | LGPL-2.1-only | <https://github.com/Matroska-Org/libmatroska> |
@@ -93,6 +96,7 @@ The full text of every license above is in [`LICENSES/`](LICENSES). OpenSSL 3 an
 The license texts in [`LICENSES/`](LICENSES) are the standard texts. The copyright holders of the bundled components are:
 
 - MKVToolNix: Moritz Bunkus and contributors.
+- FFmpeg: the FFmpeg developers.
 - Qt 6 Core: The Qt Company Ltd. and other Qt contributors.
 - libebml and libmatroska: Moritz Bunkus, Steve Lhomme, the Matroska non-profit organization and other contributors.
 - libogg, libvorbis, libFLAC: Xiph.Org Foundation and contributors (libFLAC also Josh Coalson).

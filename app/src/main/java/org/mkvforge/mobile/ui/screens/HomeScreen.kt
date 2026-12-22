@@ -218,7 +218,7 @@ fun HomeScreen(
 
         item {
             Text(
-                "MKV Forge is an independent app. It is not the official MKVToolNix app and not connected to the MKVToolNix project. Built with AI (vibe coded) from ideas, direction and bug reports by the project owner.",
+                "MKV Forge is an independent app. It runs the MKVToolNix command line tools and is not affiliated with or endorsed by the MKVToolNix project. Built with AI tools: the project owner provides ideas, direction and bug reports.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp),

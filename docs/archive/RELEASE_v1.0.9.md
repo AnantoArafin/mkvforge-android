@@ -26,4 +26,4 @@ In Developer mode:
 - The app now asks for the internet permission. It uses the internet only for the core update check and the owner profile picture.
 - Architecture: arm64-v8a only.
 - Install over an older version to keep your data.
-- This app is unofficial. It is not the official MKVToolNix app. It is built with AI (vibe coded) from ideas, direction and bug reports by the project owner.
+- This app is unofficial. It is not the official MKVToolNix app. It is built with AI tools from ideas, direction and bug reports by the project owner.
