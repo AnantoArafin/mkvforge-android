@@ -115,4 +115,4 @@ If you redistribute the app or its APK, you must also give the recipients the so
 
 ## Credits
 
-MKV Forge runs the `mkvmerge`, `mkvinfo`, `mkvextract` and `mkvpropedit` tools from [MKVToolNix](https://mkvtoolnix.download/) by Moritz Bunkus and contributors. The native builds come from the [Termux](https://github.com/termux/termux-packages) project. Container conversion uses [FFmpeg](https://ffmpeg.org/) 7.1 (LGPL-2.1-or-later), built without GPL components and with stream copy only. Thanks to every upstream author listed in [`NOTICE.md`](NOTICE.md).
+MKV Forge is an independent app inspired by the MKVToolNix project. It is not affiliated with, endorsed by, or supervised by the MKVToolNix project. It runs the `mkvmerge`, `mkvinfo`, `mkvextract` and `mkvpropedit` tools from [MKVToolNix](https://mkvtoolnix.download/) by Moritz Bunkus and contributors. The native builds come from the [Termux](https://github.com/termux/termux-packages) project. Container conversion uses [FFmpeg](https://ffmpeg.org/) 7.1 (LGPL-2.1-or-later), built without GPL components and with stream copy only. Thanks to every upstream author listed in [`NOTICE.md`](NOTICE.md).
