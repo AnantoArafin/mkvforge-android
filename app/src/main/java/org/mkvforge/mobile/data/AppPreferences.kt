@@ -67,9 +67,26 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_LAST_CORE_NOTIFIED, null)
         set(value) = prefs.edit().putString(KEY_LAST_CORE_NOTIFIED, value).apply()
 
+    var lastNotifiedFfmpegVersion: String?
+        get() = prefs.getString(KEY_LAST_FFMPEG_NOTIFIED, null)
+        set(value) = prefs.edit().putString(KEY_LAST_FFMPEG_NOTIFIED, value).apply()
+
     var notificationPromptShown: Boolean
         get() = prefs.getBoolean(KEY_NOTIFICATION_PROMPT, false)
         set(value) = prefs.edit().putBoolean(KEY_NOTIFICATION_PROMPT, value).apply()
+
+    /** The file last opened in Inspect, so a restarted app can load it again. */
+    var lastFilePath: String?
+        get() = prefs.getString(KEY_LAST_FILE_PATH, null)
+        set(value) = prefs.edit().putString(KEY_LAST_FILE_PATH, value).apply()
+
+    var lastFileName: String?
+        get() = prefs.getString(KEY_LAST_FILE_NAME, null)
+        set(value) = prefs.edit().putString(KEY_LAST_FILE_NAME, value).apply()
+
+    fun clearLastFile() {
+        prefs.edit().remove(KEY_LAST_FILE_PATH).remove(KEY_LAST_FILE_NAME).apply()
+    }
 
     fun setDestination(uri: String, label: String) {
         prefs.edit().putString(KEY_TREE_URI, uri).putString(KEY_TREE_LABEL, label).apply()
@@ -143,7 +160,10 @@ class AppPreferences(context: Context) {
         private const val KEY_RECENTS = "recent_files"
         private const val KEY_DEVELOPER_MODE = "developer_mode"
         private const val KEY_LAST_CORE_NOTIFIED = "last_core_notified_version"
+        private const val KEY_LAST_FFMPEG_NOTIFIED = "last_ffmpeg_notified_version"
         private const val KEY_NOTIFICATION_PROMPT = "notification_prompt_shown"
+        private const val KEY_LAST_FILE_PATH = "last_file_path"
+        private const val KEY_LAST_FILE_NAME = "last_file_name"
         private const val MAX_RECENTS = 8
     }
 }

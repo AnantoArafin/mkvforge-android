@@ -113,6 +113,10 @@ data class CoreUpdateUiState(
     val latestVersion: String? = null,
     val releaseUrl: String? = null,
     val updateAvailable: Boolean = false,
+    val ffmpegLatestVersion: String? = null,
+    val ffmpegReleaseUrl: String? = null,
+    val ffmpegUpdateAvailable: Boolean = false,
+    val ffmpegError: String? = null,
     val error: String? = null,
 )
 
@@ -216,6 +220,34 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (prefs.autoCheckAppUpdates) {
             checkAppUpdates(manual = false)
+        }
+        restoreLastFile()
+    }
+
+    /**
+     * Reloads the last opened file after the app process was recreated, for example when a job
+     * kept running in the background. Without this, Inspect and Extract would ask for the file again.
+     */
+    private fun restoreLastFile() {
+        val path = prefs.lastFilePath ?: return
+        if (!File(path).isFile) {
+            prefs.clearLastFile()
+            return
+        }
+        val name = prefs.lastFileName ?: File(path).name
+        _inspect.value = InspectUiState(loading = true, loadingName = name, localPath = path, sourceName = name)
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                loadSharedFile(path, name, File(path).length(), action = "Inspected")
+                AppLog.log("Import", "Restored the last file after a restart: $path")
+            } catch (e: Exception) {
+                AppLog.log("Import", "Restore of the last file failed: ${e.message}")
+                _inspect.value = InspectUiState(
+                    error = e.message ?: "Could not reopen the last file.",
+                    localPath = path,
+                    sourceName = name,
+                )
+            }
         }
     }
 
@@ -384,33 +416,55 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _coreUpdate.update { it.copy(checking = true, error = null) }
         coreUpdateJob?.cancel()
         coreUpdateJob = viewModelScope.launch(Dispatchers.IO) {
-            val current = CoreUpdateChecker.BUNDLED_CORE_VERSION
-            val result = runCatching { CoreUpdateChecker.fetchLatest() }
-            val release = result.getOrNull()
-            if (release == null) {
-                val message = result.exceptionOrNull()?.message ?: "Could not check for core updates."
+            val currentCore = CoreUpdateChecker.BUNDLED_CORE_VERSION
+            val currentFfmpeg = CoreUpdateChecker.BUNDLED_FFMPEG_VERSION
+            val coreResult = runCatching { CoreUpdateChecker.fetchLatest() }
+            val ffmpegResult = runCatching { CoreUpdateChecker.fetchLatestFfmpeg() }
+            val core = coreResult.getOrNull()
+            val ffmpeg = ffmpegResult.getOrNull()
+            if (core == null && ffmpeg == null) {
+                val message = coreResult.exceptionOrNull()?.message
+                    ?: ffmpegResult.exceptionOrNull()?.message
+                    ?: "Could not check for core updates."
                 AppLog.log("Updates", "Core update check failed: $message")
                 _coreUpdate.value = CoreUpdateUiState(checking = false, checked = true, error = message)
                 if (manual) notify("Core update check failed: $message")
                 return@launch
             }
-            val available = CoreUpdateChecker.isNewer(release.version, current)
+            val coreAvailable = core != null && CoreUpdateChecker.isNewer(core.version, currentCore)
+            val ffmpegAvailable = ffmpeg != null && CoreUpdateChecker.isNewer(ffmpeg, currentFfmpeg)
             _coreUpdate.value = CoreUpdateUiState(
                 checking = false,
                 checked = true,
-                latestVersion = release.version,
-                releaseUrl = release.releaseUrl,
-                updateAvailable = available,
+                latestVersion = core?.version,
+                releaseUrl = core?.releaseUrl,
+                updateAvailable = coreAvailable,
+                ffmpegLatestVersion = ffmpeg,
+                ffmpegReleaseUrl = if (ffmpeg != null) CoreUpdateChecker.FFMPEG_RELEASES_PAGE else null,
+                ffmpegUpdateAvailable = ffmpegAvailable,
+                ffmpegError = ffmpegResult.exceptionOrNull()?.message,
             )
-            AppLog.log("Updates", "Core update check: bundled=$current latest=${release.version} updateAvailable=$available")
-            if (available && prefs.lastNotifiedCoreVersion != release.version) {
-                val posted = CoreUpdateNotifier.show(getApplication(), release.version, release.releaseUrl, current)
-                if (posted) prefs.lastNotifiedCoreVersion = release.version
+            AppLog.log(
+                "Updates",
+                "Core update check: MKVToolNix bundled=$currentCore latest=${core?.version} available=$coreAvailable, " +
+                    "FFmpeg bundled=$currentFfmpeg latest=$ffmpeg available=$ffmpegAvailable",
+            )
+            if (core != null && coreAvailable && prefs.lastNotifiedCoreVersion != core.version) {
+                val posted = CoreUpdateNotifier.show(getApplication(), core.version, core.releaseUrl, currentCore)
+                if (posted) prefs.lastNotifiedCoreVersion = core.version
+            }
+            if (ffmpeg != null && ffmpegAvailable && prefs.lastNotifiedFfmpegVersion != ffmpeg) {
+                val posted = CoreUpdateNotifier.showFfmpeg(getApplication(), ffmpeg, CoreUpdateChecker.FFMPEG_RELEASES_PAGE, currentFfmpeg)
+                if (posted) prefs.lastNotifiedFfmpegVersion = ffmpeg
             }
             if (manual) {
+                val found = buildList {
+                    if (coreAvailable && core != null) add("MKVToolNix v${core.version}")
+                    if (ffmpegAvailable && ffmpeg != null) add("FFmpeg v$ffmpeg")
+                }
                 notify(
-                    if (available) "Core update available: v${release.version}."
-                    else "Core libraries are up to date (v$current).",
+                    if (found.isNotEmpty()) "Core update available: ${found.joinToString(", ")}."
+                    else "Core libraries are up to date (MKVToolNix v$currentCore, FFmpeg v$currentFfmpeg).",
                 )
             }
         }
@@ -553,6 +607,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearStagingAndHistory() {
+        prefs.clearLastFile()
         _recents.value = prefs.clearRecents()
         _mux.value = MuxUiState()
         _inspect.value = InspectUiState()
@@ -1022,6 +1077,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
      * when the Lab is empty. Non-Matroska files are converted to Matroska with FFmpeg first.
      */
     private fun loadSharedFile(path: String, name: String, size: Long, action: String) {
+        prefs.lastFilePath = path
+        prefs.lastFileName = name
         val result: Inspection = ToolEngine.inspect(path, name, size)
         val info = result.info
         val prepared = runCatching { prepareMatroska(path, name, size) }.getOrElse { e ->

@@ -42,7 +42,7 @@ cd "$BUILD_DIR"
     --strip="$TOOLCHAIN/bin/llvm-strip" \
     --sysroot="$TOOLCHAIN/sysroot" \
     --extra-cflags="-O2 -fPIE" \
-    --extra-ldflags="-pie -static -Wl,-z,max-page-size=16384" \
+    --extra-ldflags="-pie -Wl,-z,max-page-size=16384" \
     --disable-shared --enable-static \
     --disable-ffplay --disable-ffprobe \
     --disable-doc --disable-debug --disable-network --disable-autodetect \

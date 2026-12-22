@@ -145,7 +145,7 @@ The app is distributed on the same GitHub repository that holds this source and 
 
 ## Bundled FFmpeg command line tool
 
-The bundled `libffmpeg.so` is FFmpeg version 7.1 for aarch64, built as a static executable from the official FFmpeg source:
+The bundled `libffmpeg.so` is FFmpeg version 7.1 for aarch64, built from the official FFmpeg source as a position-independent executable. It links against the Android system libraries `libc.so` and `libm.so`, so it can start on Android 9 and newer:
 
 - Source: <https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz>
 - SHA-256 of that source file: `40973d44970dbc83ef302b0609f2e74982be2d85916dd2ee7472d30678a7abe6`
@@ -173,7 +173,7 @@ MKV Forge has no analytics, no ads and no tracking. The app does not collect or 
 The app holds the `INTERNET` permission for these requests only:
 
 1. The app update checker reads the latest release of MKV Forge from the GitHub API (`https://api.github.com/repos/AnantoArafin/mkvforge-android/releases/latest`). You can turn it off in **Settings → Updates**. It sends no data about you or your files.
-2. In **Developer mode**, the core update check reads the public tag list of the MKVToolNix project from the Codeberg API (`https://codeberg.org/api/v1/repos/mbunkus/mkvtoolnix/tags`). It sends no data about you or your files.
+2. In **Developer mode**, the core update check reads the public tag list of the MKVToolNix project from the Codeberg API (`https://codeberg.org/api/v1/repos/mbunkus/mkvtoolnix/tags`) and the FFmpeg release list from `https://ffmpeg.org/releases/`. It sends no data about you or your files.
 3. **Report issue** and the release page buttons open a GitHub web page in your browser.
 
 All other work (mux, inspect, extract, edit, convert) happens on the device and needs no network.

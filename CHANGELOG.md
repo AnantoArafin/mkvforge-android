@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.1.2 — A working FFmpeg, FFmpeg update checks and a real drag
+
+### Changed
+- **About: the owner picture is inside the app.** It shows at once, with no network request. Tap the picture or the name to open the owner page.
+- **Core update check includes FFmpeg.** In developer mode the check now reads MKVToolNix and FFmpeg. Each one shows its latest version, a note when a newer release exists, and a button to its release page.
+- **Track drag follows the finger.** The dragged track moves with the drag, one row at a time, and stops at the top and the bottom of the list.
+- **Default and Forced boxes sit outside the track rows.** The tracks share one card with a **D** and an **F** column and a short legend, so the two flags are easy to compare down the list.
+- **Inspect and Extract keep the last file.** If Android closes the app in the background, the app opens the last file again instead of asking for a new import.
+
+### Fixed
+- **FFmpeg could not start on Android 15.** The bundled FFmpeg is now a position-independent file that links the system C library. Android can run it again, so container conversion and non-Matroska imports work.
+
 ## v2.1.1 — Tighter Lab, cleaner Inspect and a fixed FFmpeg
 
 ### Changed

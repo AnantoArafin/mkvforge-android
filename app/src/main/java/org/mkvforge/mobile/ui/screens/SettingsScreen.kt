@@ -9,7 +9,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.BorderStroke
@@ -71,11 +70,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -85,6 +86,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import org.mkvforge.mobile.BuildConfig
+import org.mkvforge.mobile.R
 import org.mkvforge.mobile.engine.CommandBuilder
 import org.mkvforge.mobile.engine.EngineStatus
 import org.mkvforge.mobile.model.ThemeMode
@@ -104,12 +106,7 @@ import org.mkvforge.mobile.ui.components.WorkbenchCard
 import org.mkvforge.mobile.ui.theme.Tangerine
 import org.mkvforge.mobile.updates.AppUpdateChecker
 import org.mkvforge.mobile.updates.CoreUpdateChecker
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
-import java.util.concurrent.ConcurrentHashMap
 
 private data class SettingsSection(val title: String, val summary: String, val icon: ImageVector)
 
@@ -124,7 +121,6 @@ private val SETTINGS_SECTIONS = listOf(
 private const val DEVELOPER_MODE_TAPS = 7
 private const val OWNER_NAME = "AnantoArafin"
 private const val OWNER_URL = "https://github.com/AnantoArafin"
-private const val OWNER_AVATAR_URL = "https://github.com/AnantoArafin.png?size=240"
 
 @Composable
 fun SettingsScreen(
@@ -876,64 +872,33 @@ private fun BugLogSection(
 // About
 // ---------------------------------------------------------------------------------------------
 
-private object AvatarCache {
-    val bitmaps = ConcurrentHashMap<String, ImageBitmap>()
-}
-
-@Composable
-private fun rememberGitHubAvatar(url: String): ImageBitmap? {
-    var bitmap by remember(url) { mutableStateOf(AvatarCache.bitmaps[url]) }
-    LaunchedEffect(url) {
-        if (bitmap != null) return@LaunchedEffect
-        val loaded = withContext(Dispatchers.IO) {
-            runCatching {
-                val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                    connectTimeout = 8000
-                    readTimeout = 8000
-                    instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "MKVForge-Android")
-                    setRequestProperty("Accept", "image/png,image/*")
-                }
-                try {
-                    connection.inputStream.use { stream -> BitmapFactory.decodeStream(stream)?.asImageBitmap() }
-                } finally {
-                    connection.disconnect()
-                }
-            }.getOrNull()
-        }
-        if (loaded != null) {
-            AvatarCache.bitmaps[url] = loaded
-            bitmap = loaded
-        }
-    }
-    return bitmap
-}
-
 @Composable
 private fun OwnerRow() {
     val context = LocalContext.current
-    val avatar = rememberGitHubAvatar(OWNER_AVATAR_URL)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Surface(
             onClick = { openExternalUrl(context, OWNER_URL) },
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            modifier = Modifier.size(56.dp),
+            modifier = Modifier
+                .size(56.dp)
+                .semantics { contentDescription = "Open $OWNER_NAME on GitHub" },
         ) {
-            if (avatar != null) {
-                Image(
-                    bitmap = avatar,
-                    contentDescription = OWNER_NAME,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                    Text(OWNER_NAME.take(1), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
+            Image(
+                painter = painterResource(R.drawable.owner_avatar),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clip(MaterialTheme.shapes.small)
+                .clickable(role = Role.Button) { openExternalUrl(context, OWNER_URL) }
+                .padding(vertical = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(OWNER_NAME, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Text(
                 "Project owner · ideas, direction and bug reports",
@@ -1001,7 +966,7 @@ private fun AboutTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "Engine: MKVToolNix ${CoreUpdateChecker.BUNDLED_CORE_VERSION} (GPL-2.0) and FFmpeg 7.1 (LGPL-2.1-or-later), stream copy only.",
+                    "Engine: MKVToolNix ${CoreUpdateChecker.BUNDLED_CORE_VERSION} (GPL-2.0) and FFmpeg ${CoreUpdateChecker.BUNDLED_FFMPEG_VERSION} (LGPL-2.1-or-later), stream copy only.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1062,20 +1027,31 @@ private fun AboutTab(
                     TextButton(onClick = onDisableDeveloperMode) { Text("Turn off") }
                 }
                 Text(
-                    "Bundled core · MKVToolNix ${CoreUpdateChecker.BUNDLED_CORE_VERSION}",
+                    "Bundled core · MKVToolNix ${CoreUpdateChecker.BUNDLED_CORE_VERSION} · FFmpeg ${CoreUpdateChecker.BUNDLED_FFMPEG_VERSION}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
-                val status = when {
+                val coreStatus = when {
                     coreUpdate.checking -> "Checking the latest core version…"
                     coreUpdate.error != null -> "Check failed: ${coreUpdate.error}"
-                    coreUpdate.latestVersion != null -> "Latest core release · v${coreUpdate.latestVersion}"
-                    else -> "Latest core release · not checked yet"
+                    coreUpdate.latestVersion != null -> "Latest MKVToolNix · v${coreUpdate.latestVersion}"
+                    else -> "Latest MKVToolNix · not checked yet"
                 }
                 Text(
-                    status,
+                    coreStatus,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (coreUpdate.error != null) Tangerine else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val ffmpegStatus = when {
+                    coreUpdate.checking -> "Checking the latest FFmpeg version…"
+                    coreUpdate.ffmpegError != null -> "FFmpeg check failed: ${coreUpdate.ffmpegError}"
+                    coreUpdate.ffmpegLatestVersion != null -> "Latest FFmpeg · v${coreUpdate.ffmpegLatestVersion}"
+                    else -> "Latest FFmpeg · not checked yet"
+                }
+                Text(
+                    ffmpegStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (coreUpdate.ffmpegError != null) Tangerine else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (coreUpdate.updateAvailable && coreUpdate.latestVersion != null) {
                     Banner(
@@ -1083,7 +1059,16 @@ private fun AboutTab(
                         isWarning = false,
                     )
                     TextButton(onClick = { openExternalUrl(context, coreUpdate.releaseUrl ?: CoreUpdateChecker.RELEASES_PAGE) }) {
-                        Text("Open core release page")
+                        Text("Open MKVToolNix release page")
+                    }
+                }
+                if (coreUpdate.ffmpegUpdateAvailable && coreUpdate.ffmpegLatestVersion != null) {
+                    Banner(
+                        "A new FFmpeg release is available: v${coreUpdate.ffmpegLatestVersion}. The app needs a new build with the newer FFmpeg binary.",
+                        isWarning = false,
+                    )
+                    TextButton(onClick = { openExternalUrl(context, coreUpdate.ffmpegReleaseUrl ?: CoreUpdateChecker.FFMPEG_RELEASES_PAGE) }) {
+                        Text("Open FFmpeg release page")
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -19,9 +19,14 @@ object CoreUpdateChecker {
     /** MKVToolNix version of the bundled command line tools and support libraries. */
     const val BUNDLED_CORE_VERSION = "104.0"
 
+    /** FFmpeg version of the bundled ffmpeg binary. */
+    const val BUNDLED_FFMPEG_VERSION = "7.1"
+
     const val TAGS_API = "https://codeberg.org/api/v1/repos/mbunkus/mkvtoolnix/tags?limit=20"
     const val RELEASES_PAGE = "https://codeberg.org/mbunkus/mkvtoolnix/releases"
     const val RELEASE_TAG_URL = "https://codeberg.org/mbunkus/mkvtoolnix/releases/tag/release-"
+
+    const val FFMPEG_RELEASES_PAGE = "https://ffmpeg.org/releases/"
 
     /** Tools and support libraries that ship inside the native engine. */
     val BUNDLED_CORE_COMPONENTS = listOf(
@@ -31,6 +36,7 @@ object CoreUpdateChecker {
     )
 
     private val RELEASE_TAG = Regex("""release-(\d+(?:\.\d+){1,2})""")
+    private val FFMPEG_TARBALL = Regex("""ffmpeg-(\d+(?:\.\d+){1,2})\.tar\.(?:xz|bz2|gz)""")
     private val VERSION = Regex("""\d+(?:\.\d+){1,2}""")
 
     fun parseVersion(version: String): List<Int>? {
@@ -62,6 +68,34 @@ object CoreUpdateChecker {
         }
         val version = best ?: return null
         return CoreRelease(version, RELEASE_TAG_URL + version)
+    }
+
+    /** Reads the ffmpeg.org releases page and returns the highest release version. */
+    fun parseLatestFfmpegRelease(page: String): String? {
+        var best: String? = null
+        for (match in FFMPEG_TARBALL.findAll(page)) {
+            val version = match.groupValues[1]
+            if (best == null || isNewer(version, best)) best = version
+        }
+        return best
+    }
+
+    /** Runs the FFmpeg release check. Call this from a background thread. */
+    fun fetchLatestFfmpeg(): String {
+        val connection = (URL(FFMPEG_RELEASES_PAGE).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("User-Agent", "MKVForge-Android")
+            setRequestProperty("Accept", "text/html")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) error("The FFmpeg update server answered with HTTP $code.")
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use(BufferedReader::readText)
+            return parseLatestFfmpegRelease(body) ?: error("No FFmpeg release found in the update response.")
+        } finally {
+            connection.disconnect()
+        }
     }
 
     /** Runs the network request. Call this from a background thread. */

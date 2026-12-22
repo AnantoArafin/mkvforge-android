@@ -73,6 +73,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -88,13 +89,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import org.mkvforge.mobile.engine.CommandBuilder
 import org.mkvforge.mobile.engine.EngineStatus
@@ -459,32 +465,40 @@ private fun AuxFileCard(
 // Tracks tab: input files, keep/drop, drag to sort
 // ---------------------------------------------------------------------------------------------
 
-private class ReorderState(private val threshold: Float) {
+private class ReorderState {
     var index by mutableIntStateOf(-1)
-    private var accum by mutableFloatStateOf(0f)
+        private set
+
+    /** How far the dragged row has moved past its slot, in pixels. Draw the row with it. */
+    var offset by mutableFloatStateOf(0f)
+        private set
 
     fun start(itemIndex: Int) {
         index = itemIndex
-        accum = 0f
+        offset = 0f
     }
 
-    fun drag(deltaY: Float, count: Int, onMove: (Int, Int) -> Unit) {
-        if (index !in 0 until count) return
-        accum += deltaY
-        val step = if (accum > threshold) 1 else if (accum < -threshold) -1 else 0
-        if (step != 0) {
-            val target = (index + step).coerceIn(0, count - 1)
-            if (target != index) {
-                onMove(index, target)
-                index = target
-                accum = 0f
-            }
+    /** Moves the row one slot each time the finger passes a row height, and keeps the rest of the pull. */
+    fun drag(deltaY: Float, count: Int, stepPx: Float, onMove: (Int, Int) -> Unit) {
+        if (index !in 0 until count || stepPx <= 0f) return
+        offset += deltaY
+        while (offset > stepPx && index < count - 1) {
+            onMove(index, index + 1)
+            index += 1
+            offset -= stepPx
         }
+        while (offset < -stepPx && index > 0) {
+            onMove(index, index - 1)
+            index -= 1
+            offset += stepPx
+        }
+        if (index == 0 && offset < 0f) offset = 0f
+        if (index == count - 1 && offset > 0f) offset = 0f
     }
 
     fun end() {
         index = -1
-        accum = 0f
+        offset = 0f
     }
 }
 
@@ -504,10 +518,12 @@ private fun LabTracksTab(
     val draft = state.draft
     val rows = draft.orderedTracks
     val density = LocalDensity.current
-    val thresholdPx = with(density) { 46.dp.toPx() }
-    val reorder = remember { ReorderState(thresholdPx) }
+    val spacingPx = with(density) { 4.dp.toPx() }
+    val reorder = remember { ReorderState() }
     val moveTrack by rememberUpdatedState(onMoveTrack)
     val rowCount by rememberUpdatedState(rows.size)
+    var rowHeightPx by remember { mutableFloatStateOf(0f) }
+    val stepPx by rememberUpdatedState(rowHeightPx + spacingPx)
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -538,37 +554,69 @@ private fun LabTracksTab(
                     TextButton(onClick = { onSetAllLabTracks(false) }) { Text("None") }
                 }
             }
-            items(
-                count = rows.size,
-                key = { index ->
-                    val pair = rows[index]
-                    "${pair.first.id}:${pair.second.trackId}"
-                },
-            ) { index ->
-                // Keeps the rows gliding to their new spot after a drag step.
-                val animatePlacement = Modifier.animateItem()
-                val pair = rows[index]
-                val source = pair.first
-                val track = pair.second
-                val itemIndex by rememberUpdatedState(index)
-                val handleModifier = Modifier.pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragStart = { reorder.start(itemIndex) },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            reorder.drag(dragAmount.y, rowCount) { from, to -> moveTrack(from, to) }
-                        },
-                        onDragEnd = { reorder.end() },
-                        onDragCancel = { reorder.end() },
-                    )
-                }
-                Box(modifier = animatePlacement) {
-                    TrackRow(
-                        track = track,
-                        dragging = reorder.index == index,
-                        onChange = { transform -> onUpdateTrack(source.id, track.trackId, transform) },
-                        dragHandleModifier = handleModifier,
-                    )
+            item {
+                WorkbenchCard {
+                    Column(modifier = Modifier.padding(vertical = 6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Track",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                "D",
+                                modifier = Modifier.width(32.dp),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                "F",
+                                modifier = Modifier.width(32.dp),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.width(36.dp))
+                        }
+                        rows.forEachIndexed { index, pair ->
+                            key("${pair.first.id}:${pair.second.trackId}") {
+                                val source = pair.first
+                                val track = pair.second
+                                val itemIndex by rememberUpdatedState(index)
+                                val handleModifier = Modifier.pointerInput(Unit) {
+                                    detectDragGestures(
+                                        onDragStart = { reorder.start(itemIndex) },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            reorder.drag(dragAmount.y, rowCount, stepPx) { from, to -> moveTrack(from, to) }
+                                        },
+                                        onDragEnd = { reorder.end() },
+                                        onDragCancel = { reorder.end() },
+                                    )
+                                }
+                                TrackRow(
+                                    track = track,
+                                    dragging = reorder.index == index,
+                                    dragOffset = if (reorder.index == index) reorder.offset else 0f,
+                                    onChange = { transform -> onUpdateTrack(source.id, track.trackId, transform) },
+                                    onHeight = { height -> if (rowHeightPx == 0f) rowHeightPx = height.toFloat() },
+                                    dragHandleModifier = handleModifier,
+                                )
+                            }
+                            if (index != rows.lastIndex) Spacer(Modifier.height(4.dp))
+                        }
+                        Text(
+                            "D = default · F = forced. Drag the handle to change the output order.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp),
+                        )
+                    }
                 }
             }
         } else {
@@ -742,95 +790,98 @@ private fun SourceRow(index: Int, source: SourceDraft, onRemove: () -> Unit) {
     }
 }
 
-/** One compact track row: keep tick, type, name and the default / forced boxes. */
+/**
+ * One flat track row. The default and forced boxes sit in a column of their own at the right,
+ * outside the old per-track card, so the row is a single line.
+ */
 @Composable
 private fun TrackRow(
     track: TrackDraft,
     dragging: Boolean,
+    dragOffset: Float,
     onChange: ((TrackDraft) -> TrackDraft) -> Unit,
+    onHeight: (Int) -> Unit,
     dragHandleModifier: Modifier,
 ) {
-    val scale by animateFloatAsState(if (dragging) 1.03f else 1f, label = "trackDragScale")
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = if (track.included) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(
-            if (dragging) 2.dp else 1.dp,
-            if (dragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (track.included) 0.4f else 0.2f),
-        ),
-        shadowElevation = if (dragging) 8.dp else 0.dp,
-        modifier = Modifier.fillMaxWidth().graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        },
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp)
+            .then(if (dragging) Modifier.zIndex(1f) else Modifier)
+            .graphicsLayer { translationY = dragOffset }
+            .onSizeChanged { onHeight(it.height) }
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (dragging) {
+                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = if (track.included) 0.6f else 0.25f)
+                },
+            )
+            .border(
+                1.5.dp,
+                if (dragging) MaterialTheme.colorScheme.primary else Color.Transparent,
+                RoundedCornerShape(14.dp),
+            )
+            .padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = track.included, onCheckedChange = { checked -> onChange { it.copy(included = checked) } })
-                TrackKindBadge(track.type, size = 32.dp)
-                Spacer(Modifier.width(8.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(track.codecName, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        "${track.kind.label} · ID ${track.trackId}" + if (track.name.isNotBlank()) " · ${track.name}" else "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .then(dragHandleModifier),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        Icons.Rounded.DragHandle,
-                        contentDescription = "Drag to reorder",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(start = 48.dp, bottom = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CompactCheck("Default", track.defaultFlag) { value -> onChange { it.copy(defaultFlag = value) } }
-                CompactCheck("Forced", track.forcedFlag) { value -> onChange { it.copy(forcedFlag = value) } }
-            }
+        Checkbox(checked = track.included, onCheckedChange = { checked -> onChange { it.copy(included = checked) } })
+        TrackKindBadge(track.type, size = 28.dp)
+        Spacer(Modifier.width(6.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(track.codecName, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${track.kind.label} · ID ${track.trackId}" + if (track.name.isNotBlank()) " · ${track.name}" else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        FlagBox("Default", track.defaultFlag) { value -> onChange { it.copy(defaultFlag = value) } }
+        FlagBox("Forced", track.forcedFlag) { value -> onChange { it.copy(forcedFlag = value) } }
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .then(dragHandleModifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.DragHandle,
+                contentDescription = "Drag to reorder",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
         }
     }
 }
 
-/** A small checkbox with a label, sized for a compact track row. */
+/** A bare flag box, so the default and forced boxes stay out of the track card. */
 @Composable
-private fun CompactCheck(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
+private fun FlagBox(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Box(
         modifier = Modifier
+            .size(32.dp)
             .clip(CircleShape)
             .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
     ) {
         Box(
             modifier = Modifier
-                .size(18.dp)
-                .clip(RoundedCornerShape(5.dp))
+                .size(16.dp)
+                .clip(RoundedCornerShape(4.dp))
                 .background(if (checked) MaterialTheme.colorScheme.primary else Color.Transparent)
-                .border(1.5.dp, if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, RoundedCornerShape(5.dp)),
+                .border(1.5.dp, if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, RoundedCornerShape(4.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (checked) {
-                Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(13.dp))
+                Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(12.dp))
             }
         }
-        Spacer(Modifier.width(5.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
