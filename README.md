@@ -18,6 +18,12 @@ Create, inspect, extract and edit Matroska files on Android.
 - **FFmpeg conversion**: import non-Matroska files and export to other containers without re-encoding.
 - **Result window**: shows outcome, time and full log.
 
+## Screenshots
+
+![Home screen](docs/images/home.jpg)
+![Lab workspace](docs/images/lab.jpg)
+![Inspect view](docs/images/inspect.jpg)
+
 ## Install
 
 1. Download the APK from the [latest release](https://github.com/AnantoArafin/mkvforge-android/releases/latest).
