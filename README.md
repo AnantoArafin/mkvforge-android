@@ -20,14 +20,10 @@ Create, inspect, extract and edit Matroska files on Android.
 
 ## Screenshots
 
-![Home screen](docs/images/home.jpg)
-![Lab workspace](docs/images/lab.jpg)
-![Inspect view](docs/images/inspect.jpg)
-![Settings screen](docs/images/settings.jpg)
-
-### Demo
-
-![MKV Forge demo](docs/images/demo.jpg)
+![Home screen](docs/images/home.png)
+![Lab workspace](docs/images/lab.png)
+![Inspect view](docs/images/inspect.png)
+![Settings screen](docs/images/settings.png)
 
 ## Install
 
