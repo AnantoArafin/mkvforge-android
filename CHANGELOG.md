@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.3.0 — MediaInfo fix, Home rework and bug recorder
+
+### Added
+- **Three rows in the Home status card.** The card now shows MKV Tools, FFmpeg and MediaInfo. The output folder row is gone from Home.
+- **Tip is the last card.** The daily tip now sits at the bottom of Home, after the recent files.
+- **Stress test covers more.** FFmpeg and MediaInfo are now part of the stress test, so a failed library shows up there.
+- **Bug record captures errors.** The in-app bug record now keeps error messages even when recording is not active.
+
+### Changed
+- **MediaInfo library version.** The bundled MediaInfo version is now 25.09, matching the library inside the app. The update checker compares against this version.
+- **Home is simpler.** The about note at the bottom of Home is gone.
+- **MediaInfo text read.** Inspect tries more text views when the default one is empty, so more files show full details.
+
+### Fixed
+- **MediaInfo availability.** Fixed the bundled version mismatch and improved the read path so MediaInfo shows on Inspect.
+
 ## v2.2.0 — Output tab, Storage settings and a fuller Home
 
 ### Added

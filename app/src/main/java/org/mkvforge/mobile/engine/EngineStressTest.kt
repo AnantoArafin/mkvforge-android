@@ -42,9 +42,10 @@ object EngineStressTest {
         CommandBuilder.MKVINFO,
         CommandBuilder.MKVEXTRACT,
         CommandBuilder.MKVPROPEDIT,
+        CommandBuilder.FFMPEG,
     )
 
-    private const val TOTAL_LAUNCHES = ROUNDS * 4 * 2 + 4 + 3
+    private const val TOTAL_LAUNCHES = ROUNDS * 5 * 2 + 5 + 5 + 1
 
     private fun seconds(startMs: Long): String = "%.1f".format((System.currentTimeMillis() - startMs) / 1000.0)
 
@@ -52,10 +53,11 @@ object EngineStressTest {
         text.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(200) ?: "no output"
 
     private fun versionError(tool: String): String? {
-        val result = ToolEngine.runBlockingCommand(listOf(tool, "--version"), timeoutSeconds = 20)
+        val args = if (tool == CommandBuilder.FFMPEG) listOf(tool, "-version") else listOf(tool, "--version")
+        val result = ToolEngine.runBlockingCommand(args, timeoutSeconds = 20)
         return when {
             result.exitCode != 0 -> "$tool: exit ${result.exitCode}: ${firstLine(result.output)}"
-            !result.output.contains(tool, ignoreCase = true) -> "$tool: unexpected output: ${firstLine(result.output)}"
+            !result.output.contains(tool, ignoreCase = true) && tool != CommandBuilder.FFMPEG -> "$tool: unexpected output: ${firstLine(result.output)}"
             else -> null
         }
     }
@@ -84,7 +86,7 @@ object EngineStressTest {
                 }
             }
             checks += StressReport.Check(
-                name = "Repeated starts ($ROUNDS rounds × 4 tools)",
+                name = "Repeated starts ($ROUNDS rounds × ${tools.size} tools)",
                 passed = errors.isEmpty(),
                 detail = if (errors.isEmpty()) "$ok of $ok launches ok in ${seconds(t0)} s" else errors.take(3).joinToString("; "),
             )
@@ -125,13 +127,26 @@ object EngineStressTest {
         // 3. Full engine probe after the load.
         run {
             val result = ToolEngine.probe()
-            launches += 4
-            repeat(4) { tick() }
+            launches += 5
+            repeat(5) { tick() }
             checks += StressReport.Check(
                 name = "Engine probe after load",
                 passed = result.ready,
                 detail = if (result.ready) "all ${result.toolCount} tools report versions" else (result.message ?: "not ready"),
             )
+        }
+
+        // 3b. MediaInfo JNI library must load and report a version.
+        run {
+            val version = runCatching { MediaInfoProbe.libraryVersion() }.getOrNull()
+            val ok = !version.isNullOrBlank() && version != "unknown"
+            checks += StressReport.Check(
+                name = "MediaInfo library version",
+                passed = ok,
+                detail = if (ok) "MediaInfoLib v$version" else "MediaInfo library did not load",
+            )
+            launches++
+            tick()
         }
 
         // 4. Error path: mkvmerge must report a clean error and exit, not hang.

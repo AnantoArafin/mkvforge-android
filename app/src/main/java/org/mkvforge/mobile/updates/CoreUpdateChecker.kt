@@ -23,7 +23,7 @@ object CoreUpdateChecker {
     const val BUNDLED_FFMPEG_VERSION = "9.1"
 
     /** MediaInfoLib version of the MediaInfo JNI library used by Inspect. */
-    const val BUNDLED_MEDIAINFO_VERSION = "22.05"
+    const val BUNDLED_MEDIAINFO_VERSION = "25.09"
 
     const val TAGS_API = "https://codeberg.org/api/v1/repos/mbunkus/mkvtoolnix/tags?limit=20"
     const val RELEASES_PAGE = "https://codeberg.org/mbunkus/mkvtoolnix/releases"

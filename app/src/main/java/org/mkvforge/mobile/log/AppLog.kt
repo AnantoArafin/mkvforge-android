@@ -51,16 +51,20 @@ object AppLog {
         log("AppLog", "Recording started")
     }
 
-    /** Adds a line only while the recording window is open. Safe to call from any thread. */
+    /** Keywords that indicate an error message and should always be recorded. */
+    private val errorKeywords = listOf("error", "exception", "fail", "crash", "unavailable", "missing", "timeout", "not available")
+
+    /** Adds a line to the log. Safe to call from any thread. */
     fun log(tag: String, message: String) {
-        if (!recording) return
+        val isErrorMessage = errorKeywords.any { message.contains(it, ignoreCase = true) }
+        if (!recording && !isErrorMessage) return
         if (SystemClock.elapsedRealtime() > endAtMillis) {
             recording = false
             return
         }
         val text = message.trim().ifEmpty { return }
         synchronized(lock) {
-            if (!recording) return
+            if (!recording && !isErrorMessage) return
             val stamp = formatter.format(Date())
             text.lines().forEach { line ->
                 appendUnlocked("$stamp [$tag] ${line.take(MAX_LINE_CHARS)}")

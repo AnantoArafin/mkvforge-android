@@ -249,14 +249,9 @@ fun HomeScreen(
         item {
             StatusCard(
                 engine = engine,
-                destinationLabel = destinationLabel,
-                destinationSet = destinationSet,
-                defaultFolderEnabled = defaultFolderEnabled,
                 onRefreshEngine = onRefreshEngine,
             )
         }
-
-        item { TipCard() }
 
         if (recents.isNotEmpty()) {
             item {
@@ -323,29 +318,16 @@ fun HomeScreen(
             }
         }
 
+        item { TipCard() }
+
     }
-    // App note stays low, in the gap just above the bottom tab bar.
-    Text(
-        "MKV Forge is an independent app. It runs the MKVToolNix command line tools and is not affiliated with or endorsed by the MKVToolNix project. Built with AI tools: the project owner provides ideas, direction and bug reports.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier
-            .align(Alignment.BottomCenter)
-            .padding(
-                start = ScreenHorizontalPadding + 4.dp,
-                end = ScreenHorizontalPadding + 4.dp,
-                bottom = (LocalBottomDockInset.current - 22.dp).coerceAtLeast(8.dp),
-            ),
-    )
+
     }
 }
 
 @Composable
 private fun StatusCard(
     engine: EngineStatus,
-    destinationLabel: String,
-    destinationSet: Boolean,
-    defaultFolderEnabled: Boolean,
     onRefreshEngine: () -> Unit,
 ) {
     val version = remember(engine.tools) {
@@ -371,10 +353,16 @@ private fun StatusCard(
         engine.checked -> "Unavailable"
         else -> "Checking…"
     }
-    val outputValue = when {
-        !destinationSet -> "Not set · you pick on export"
-        defaultFolderEnabled -> destinationLabel
-        else -> "$destinationLabel · ask on export"
+    val ffmpegVersion = engine.ffmpegVersion?.let { ENGINE_VERSION_REGEX.find(it)?.groupValues?.get(1) ?: "ready" }
+    val ffmpegTone = when {
+        engine.ffmpegReady -> MaterialTheme.colorScheme.primary
+        engine.checked -> MaterialTheme.colorScheme.error
+        else -> Tangerine
+    }
+    val ffmpegValue = when {
+        engine.ffmpegReady -> "Ready" + (ffmpegVersion?.let { " · $it" } ?: "")
+        engine.checked -> "Unavailable"
+        else -> "Checking…"
     }
     Surface(
         shape = MaterialTheme.shapes.large,
@@ -384,22 +372,22 @@ private fun StatusCard(
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             StatusRow(
                 icon = Icons.Rounded.Bolt,
-                label = "Engine",
+                label = "MKV Tools",
                 value = engineValue,
                 tone = engineTone,
                 onClick = onRefreshEngine,
+            )
+            StatusRow(
+                icon = Icons.Rounded.Movie,
+                label = "FFmpeg",
+                value = ffmpegValue,
+                tone = ffmpegTone,
             )
             StatusRow(
                 icon = Icons.Rounded.Info,
                 label = "MediaInfo",
                 value = mediaInfoValue,
                 tone = mediaInfoTone,
-            )
-            StatusRow(
-                icon = Icons.Rounded.FolderOpen,
-                label = "Output folder",
-                value = outputValue,
-                tone = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }

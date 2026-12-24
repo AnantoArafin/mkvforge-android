@@ -59,17 +59,20 @@ object MediaInfoProbe {
                     AppLog.log("MediaInfo", "MediaInfo could not open $displayName: $path")
                     return null
                 }
-                // First use the default text view (no Inform option). MediaInfoLib 22.05
+                // First use the default text view (no Inform option). MediaInfoLib 25.09
                 // returns the same text report as the MediaInfo app with this call.
                 var via = "default"
                 var text = mi.Inform().orEmpty()
                 var report = if (text.isNotBlank()) parse(text, displayName) else MediaInfoReport(emptyList())
                 if (report.sections.isEmpty()) {
-                    // Newer MediaInfoLib versions return JSON by default. Ask for the text view.
-                    via = "Inform=Text"
-                    mi.Option("Inform", "Text")
-                    text = mi.Inform().orEmpty()
-                    report = if (text.isBlank()) MediaInfoReport(emptyList()) else parse(text, displayName)
+                    // Some MediaInfoLib builds return JSON or nothing by default. Ask for the text view.
+                    for (option in listOf("Text", "General;Text", "Summary")) {
+                        via = "Inform=$option"
+                        mi.Option("Inform", option)
+                        text = mi.Inform().orEmpty()
+                        report = if (text.isBlank()) MediaInfoReport(emptyList()) else parse(text, displayName)
+                        if (report.sections.isNotEmpty()) break
+                    }
                 }
                 if (report.sections.isEmpty()) {
                     AppLog.log(
