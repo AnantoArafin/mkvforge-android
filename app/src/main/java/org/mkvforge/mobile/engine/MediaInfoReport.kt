@@ -4,7 +4,7 @@
 package org.mkvforge.mobile.engine
 
 import androidx.compose.runtime.Immutable
-import net.mediaarea.mediainfo.lib.MediaInfoUtil
+import net.mediaarea.mediainfo.lib.MediaInfo
 import org.mkvforge.mobile.log.AppLog
 import org.mkvforge.mobile.model.formatBytes
 import org.mkvforge.mobile.model.formatDuration
@@ -52,15 +52,54 @@ object MediaInfoProbe {
      * library cannot be loaded or the file cannot be read. Safe to call from a background thread.
      */
     fun read(path: String, displayName: String): MediaInfoReport? {
-        val text = try {
-            MediaInfoUtil.getMediaInfo(path, "Text")
+        return try {
+            val mi = MediaInfo()
+            try {
+                if (mi.Open(path) == 0) {
+                    AppLog.log("MediaInfo", "MediaInfo could not open $displayName: $path")
+                    return null
+                }
+                // First use the default text view (no Inform option). MediaInfoLib 22.05
+                // returns the same text report as the MediaInfo app with this call.
+                var via = "default"
+                var text = mi.Inform().orEmpty()
+                var report = if (text.isNotBlank()) parse(text, displayName) else MediaInfoReport(emptyList())
+                if (report.sections.isEmpty()) {
+                    // Newer MediaInfoLib versions return JSON by default. Ask for the text view.
+                    via = "Inform=Text"
+                    mi.Option("Inform", "Text")
+                    text = mi.Inform().orEmpty()
+                    report = if (text.isBlank()) MediaInfoReport(emptyList()) else parse(text, displayName)
+                }
+                if (report.sections.isEmpty()) {
+                    AppLog.log(
+                        "MediaInfo",
+                        "MediaInfo text had no sections for $displayName ($via, ${text.length} chars): ${text.take(160)}",
+                    )
+                    null
+                } else {
+                    AppLog.log("MediaInfo", "Read $displayName with MediaInfo ($via): ${report.sections.size} sections, ${text.length} chars")
+                    report
+                }
+            } finally {
+                runCatching { mi.close() }
+            }
         } catch (t: Throwable) {
             // UnsatisfiedLinkError and similar errors must not stop the Inspect screen.
-            AppLog.log("MediaInfo", "MediaInfo could not read $displayName: ${t.message}")
+            AppLog.log("MediaInfo", "MediaInfo could not read $displayName: ${t.javaClass.simpleName}: ${t.message}")
             null
         }
-        if (text.isNullOrBlank()) return null
-        return parse(text, displayName).takeIf { it.sections.isNotEmpty() }
+    }
+
+    /** Version of the bundled MediaInfo library, for example "22.05". Safe to call from a background thread. */
+    fun libraryVersion(): String {
+        val mi = MediaInfo()
+        try {
+            val raw = mi.Option("Info_Version", "").orEmpty()
+            return raw.replace("MediaInfoLib - v", "").trim().ifBlank { "unknown" }
+        } finally {
+            runCatching { mi.close() }
+        }
     }
 
     /**

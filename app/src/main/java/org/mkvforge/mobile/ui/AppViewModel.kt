@@ -58,6 +58,7 @@ import org.mkvforge.mobile.updates.AppUpdateInstaller
 import org.mkvforge.mobile.updates.CoreUpdateChecker
 import org.mkvforge.mobile.updates.CoreUpdateNotifier
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 
 @Immutable
@@ -116,6 +117,15 @@ data class LogRecorderUiState(
 )
 
 @Immutable
+data class StorageUiState(
+    val loading: Boolean = false,
+    val stagedBytes: Long = 0L,
+    val cacheBytes: Long = 0L,
+    val otherBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+)
+
+@Immutable
 data class CoreUpdateUiState(
     val checking: Boolean = false,
     val checked: Boolean = false,
@@ -126,6 +136,10 @@ data class CoreUpdateUiState(
     val ffmpegReleaseUrl: String? = null,
     val ffmpegUpdateAvailable: Boolean = false,
     val ffmpegError: String? = null,
+    val mediaInfoLatestVersion: String? = null,
+    val mediaInfoReleaseUrl: String? = null,
+    val mediaInfoUpdateAvailable: Boolean = false,
+    val mediaInfoError: String? = null,
     val error: String? = null,
 )
 
@@ -212,6 +226,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _logRecorder = MutableStateFlow(LogRecorderUiState())
     val logRecorder: StateFlow<LogRecorderUiState> = _logRecorder.asStateFlow()
     private var logJob: Job? = null
+
+    private val _storage = MutableStateFlow(StorageUiState())
+    val storage: StateFlow<StorageUiState> = _storage.asStateFlow()
 
     private val _developerMode = MutableStateFlow(prefs.developerMode)
     val developerMode: StateFlow<Boolean> = _developerMode.asStateFlow()
@@ -677,13 +694,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         coreUpdateJob = viewModelScope.launch(Dispatchers.IO) {
             val currentCore = CoreUpdateChecker.BUNDLED_CORE_VERSION
             val currentFfmpeg = CoreUpdateChecker.BUNDLED_FFMPEG_VERSION
+            val currentMediaInfo = CoreUpdateChecker.BUNDLED_MEDIAINFO_VERSION
             val coreResult = runCatching { CoreUpdateChecker.fetchLatest() }
             val ffmpegResult = runCatching { CoreUpdateChecker.fetchLatestFfmpeg() }
+            val mediaInfoResult = runCatching { CoreUpdateChecker.fetchLatestMediaInfo() }
             val core = coreResult.getOrNull()
             val ffmpeg = ffmpegResult.getOrNull()
-            if (core == null && ffmpeg == null) {
+            val mediaInfo = mediaInfoResult.getOrNull()
+            if (core == null && ffmpeg == null && mediaInfo == null) {
                 val message = coreResult.exceptionOrNull()?.message
                     ?: ffmpegResult.exceptionOrNull()?.message
+                    ?: mediaInfoResult.exceptionOrNull()?.message
                     ?: "Could not check for core updates."
                 AppLog.log("Updates", "Core update check failed: $message")
                 _coreUpdate.value = CoreUpdateUiState(checking = false, checked = true, error = message)
@@ -692,6 +713,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             val coreAvailable = core != null && CoreUpdateChecker.isNewer(core.version, currentCore)
             val ffmpegAvailable = ffmpeg != null && CoreUpdateChecker.isNewer(ffmpeg, currentFfmpeg)
+            val mediaInfoAvailable = mediaInfo != null && CoreUpdateChecker.isNewer(mediaInfo, currentMediaInfo)
             _coreUpdate.value = CoreUpdateUiState(
                 checking = false,
                 checked = true,
@@ -702,11 +724,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 ffmpegReleaseUrl = if (ffmpeg != null) CoreUpdateChecker.FFMPEG_RELEASES_PAGE else null,
                 ffmpegUpdateAvailable = ffmpegAvailable,
                 ffmpegError = ffmpegResult.exceptionOrNull()?.message,
+                mediaInfoLatestVersion = mediaInfo,
+                mediaInfoReleaseUrl = if (mediaInfo != null) CoreUpdateChecker.MEDIAINFO_RELEASES_PAGE else null,
+                mediaInfoUpdateAvailable = mediaInfoAvailable,
+                mediaInfoError = mediaInfoResult.exceptionOrNull()?.message,
             )
             AppLog.log(
                 "Updates",
                 "Core update check: MKVToolNix bundled=$currentCore latest=${core?.version} available=$coreAvailable, " +
-                    "FFmpeg bundled=$currentFfmpeg latest=$ffmpeg available=$ffmpegAvailable",
+                    "FFmpeg bundled=$currentFfmpeg latest=$ffmpeg available=$ffmpegAvailable, " +
+                    "MediaInfo bundled=$currentMediaInfo latest=$mediaInfo available=$mediaInfoAvailable",
             )
             if (core != null && coreAvailable && prefs.lastNotifiedCoreVersion != core.version) {
                 val posted = CoreUpdateNotifier.show(getApplication(), core.version, core.releaseUrl, currentCore)
@@ -720,10 +747,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val found = buildList {
                     if (coreAvailable && core != null) add("MKVToolNix v${core.version}")
                     if (ffmpegAvailable && ffmpeg != null) add("FFmpeg v$ffmpeg")
+                    if (mediaInfoAvailable && mediaInfo != null) add("MediaInfo v$mediaInfo")
                 }
                 notify(
                     if (found.isNotEmpty()) "Core update available: ${found.joinToString(", ")}."
-                    else "Core libraries are up to date (MKVToolNix v$currentCore, FFmpeg v$currentFfmpeg).",
+                    else "Core libraries are up to date (MKVToolNix v$currentCore, FFmpeg v$currentFfmpeg, MediaInfo v$currentMediaInfo).",
                 )
             }
         }
@@ -891,7 +919,57 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _extract.value = ExtractUiState()
         viewModelScope.launch(Dispatchers.IO) {
             stager.cleanup(emptySet())
+            refreshStorageInfo()
             notify("Staged files and history cleared.")
+        }
+    }
+
+    private fun sizeOf(target: File): Long {
+        if (!target.exists()) return 0L
+        if (target.isFile) return target.length()
+        return runCatching {
+            target.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }.getOrDefault(0L)
+    }
+
+    /** Measures the app storage: staged working copies, cache and the rest of the app data. */
+    fun refreshStorageInfo() {
+        _storage.update { it.copy(loading = true) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            val dataDir = app.applicationInfo.dataDir?.let(::File) ?: app.filesDir
+            val stagingDir = File(app.filesDir, "staging")
+            val staged = sizeOf(stagingDir)
+            val cache = sizeOf(app.cacheDir)
+            val total = sizeOf(dataDir)
+            val other = (total - staged - cache).coerceAtLeast(0L)
+            _storage.value = StorageUiState(
+                loading = false,
+                stagedBytes = staged,
+                cacheBytes = cache,
+                otherBytes = other,
+                totalBytes = total,
+            )
+            AppLog.log("Storage", "App storage: total=$total staged=$staged cache=$cache other=$other")
+        }
+    }
+
+    /** Deletes the app cache folders (temporary job files and downloaded updates). */
+    fun clearCache() {
+        if (JobManager.isRunning) {
+            notify("Wait for the running job to finish before clearing the cache.")
+            return
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val cacheDir = getApplication<Application>().cacheDir
+            var removed = 0L
+            cacheDir.listFiles()?.forEach { child ->
+                removed += sizeOf(child)
+                runCatching { child.deleteRecursively() }
+            }
+            AppLog.log("Storage", "Cleared app cache: $removed bytes")
+            refreshStorageInfo()
+            notify("App cache cleared.")
         }
     }
 
@@ -1068,8 +1146,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 ),
             )
         }
-        removed?.path?.takeIf { it.isNotBlank() }?.let { deleteIfUnused(it) }
+        removed?.path?.takeIf { it.isNotBlank() }?.let { releaseSourceFile(it) }
         syncExtract()
+    }
+
+    /**
+     * Drops a Lab working copy that is no longer used. Inspect, Extract and the recent list share
+     * the same file, so they let go of it too. The file is then deleted from staging.
+     */
+    private fun releaseSourceFile(path: String) {
+        if (_mux.value.draft.sources.any { it.path == path }) return
+        val inspectState = _inspect.value
+        if (inspectState.localPath == path || inspectWorkingCopy?.path == path) {
+            inspectWorkingCopy = null
+            _inspect.value = InspectUiState()
+            if (prefs.lastFilePath == path) prefs.clearLastFile()
+        }
+        if (_recents.value.any { it.path == path }) {
+            _recents.value = prefs.removeRecent(path)
+        }
+        stager.deleteQuietly(path)
     }
 
     private fun deleteIfUnused(path: String) {
@@ -1137,7 +1233,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLabTab(index: Int) {
         _mux.update { it.copy(tab = index) }
-        if (index == 3) syncExtract()
+        if (index == 4) syncExtract()
     }
 
     private fun extractStateFor(source: SourceDraft): ExtractUiState {
@@ -1354,19 +1450,31 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             convertArgs = convertArgs,
         )
         if (JobManager.start(request)) {
-            setLabTab(3)
+            setLabTab(4)
         } else {
             notify("Another job is still running. Wait for it to finish or cancel it.")
         }
     }
 
     fun clearMuxWorkspace() {
-        _mux.value.draft.sources.forEach { source -> if (source.path.isNotBlank()) deleteIfUnused(source.path) }
-        _mux.value.draft.attachments.forEach { stager.deleteQuietly(it.path) }
-        _mux.value.draft.chapterFile?.let { stager.deleteQuietly(it.path) }
-        _mux.value.draft.tagsFile?.let { stager.deleteQuietly(it.path) }
+        val draft = _mux.value.draft
+        val paths = draft.sources.map { it.path }.filter { it.isNotBlank() }
+        draft.attachments.forEach { stager.deleteQuietly(it.path) }
+        draft.chapterFile?.let { stager.deleteQuietly(it.path) }
+        draft.tagsFile?.let { stager.deleteQuietly(it.path) }
         _mux.value = MuxUiState()
         _extract.value = ExtractUiState()
+        // Inspect shares the Lab working copies, so it is emptied together with the Lab.
+        val inspectState = _inspect.value
+        if (inspectState.info != null || inspectState.localPath != null || inspectWorkingCopy != null || inspectState.loading) {
+            inspectWorkingCopy = null
+            _inspect.value = InspectUiState()
+            prefs.clearLastFile()
+        }
+        paths.forEach { path ->
+            if (_recents.value.any { it.path == path }) _recents.value = prefs.removeRecent(path)
+            stager.deleteQuietly(path)
+        }
         notify("Lab workspace cleared.")
     }
 
@@ -1492,7 +1600,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         _destination.value = AppDestination.Lab
-        _mux.update { it.copy(tab = 3) }
+        _mux.update { it.copy(tab = 4) }
+    }
+
+    /** Writes a log file into a folder picked with the built-in file picker. */
+    fun saveLogFile(file: File, text: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                val parent = file.parentFile ?: error("The folder is not available.")
+                if (!parent.isDirectory) error("The folder is not available.")
+                if (!parent.canWrite()) error("The folder is read-only.")
+                val bytes = text.toByteArray(Charsets.UTF_8)
+                FileOutputStream(file).use { out ->
+                    out.write(bytes)
+                    out.flush()
+                    runCatching { out.fd.sync() }
+                }
+                file.length()
+            }
+            result.onSuccess { size ->
+                AppLog.log("Log", "Saved log ${file.absolutePath} ($size bytes)")
+                notify("Log saved: ${file.name}")
+            }.onFailure { e ->
+                AppLog.log("Log", "Could not save log ${file.absolutePath}: ${e.message}")
+                notify("Could not save the log file: ${e.message}")
+            }
+        }
     }
 
     // ---------------------------------------------------------------------------------------

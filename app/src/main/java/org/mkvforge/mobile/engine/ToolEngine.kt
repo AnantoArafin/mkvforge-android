@@ -150,6 +150,17 @@ object ToolEngine {
             CommandBuilder.MKVPROPEDIT,
         )
         AppLog.log("Engine", "Probe started. ABI: ${Build.SUPPORTED_ABIS.joinToString()}")
+        // MediaInfo is a separate library (JNI, not an executable). It only powers Inspect.
+        val mediaInfoResult = runCatching { MediaInfoProbe.libraryVersion() }
+        val mediaInfoVersion = mediaInfoResult.getOrNull()?.takeIf { it.isNotBlank() && it != "unknown" }
+        val mediaInfoError = mediaInfoResult.exceptionOrNull()?.let { e ->
+            listOfNotNull(e.javaClass.simpleName, e.message).joinToString(": ").take(300)
+        }
+        if (mediaInfoResult.isSuccess && mediaInfoVersion == null) {
+            AppLog.log("Engine", "MediaInfo returned an empty version")
+        } else {
+            AppLog.log("Engine", "MediaInfo version=$mediaInfoVersion" + (mediaInfoError?.let { " error=$it" } ?: ""))
+        }
         if (!hasAnyTool) {
             val noToolsMessage = "The native engine is built for 64-bit ARM (arm64-v8a). This device reports $abi. Native library folder: ${nativeDir.absolutePath} (${nativeDir.list()?.size ?: 0} files)."
             AppLog.log("Engine", "Probe result: no tools. $noToolsMessage")
@@ -158,6 +169,8 @@ object ToolEngine {
                 ready = false,
                 abi = abi,
                 message = noToolsMessage,
+                mediaInfoVersion = mediaInfoVersion,
+                mediaInfoError = mediaInfoError,
             )
         }
         val canUseLinker = linkerAvailable()
@@ -268,6 +281,8 @@ object ToolEngine {
             ffmpegReady = ffmpegVersion != null,
             ffmpegVersion = ffmpegVersion,
             ffmpegError = ffmpegError,
+            mediaInfoVersion = mediaInfoVersion,
+            mediaInfoError = mediaInfoError,
         )
     }
 

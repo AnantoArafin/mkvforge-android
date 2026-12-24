@@ -179,17 +179,21 @@ class CommandBuilderTest {
         val none = draft(video.copy(included = false), audio.copy(included = false), subs.copy(included = false))
         assertNull(none.autoContainer())
         assertTrue(none.validationError()!!.contains("Enable at least one track"))
+        // An extension left in the output name must not lock Auto to MKV.
+        val namedMkv = draft(video.copy(included = false), audio, subs.copy(included = false)).copy(outputName = "Show.mkv")
+        assertEquals(ContainerFormat.MKA, namedMkv.resolvedContainer)
+        assertEquals("Show.mka", namedMkv.outputFileName)
     }
 
     @Test
-    fun typedExtensionSelectsFfmpegConversionAndSplittingIsRejected() {
+    fun explicitFfmpegFormatAndSplittingIsRejected() {
         val audio = TrackDraft(1, "audio", "A_AAC", "AAC")
         val source = SourceDraft(
             id = "s1", path = "/a.mkv", name = "a.mkv", sizeBytes = 1,
             info = info(listOf(track(1, "audio", "A_AAC", "AAC"))),
             tracks = listOf(audio),
         )
-        val mp4 = MuxDraft(sources = listOf(source), outputName = "clip.mp4")
+        val mp4 = MuxDraft(sources = listOf(source), outputName = "clip", exportFormat = ExportFormat.MP4)
         assertEquals(ExportFormat.MP4, mp4.finalExportFormat)
         assertTrue(mp4.needsFfmpeg)
         assertEquals("clip.mp4", mp4.outputFileName)

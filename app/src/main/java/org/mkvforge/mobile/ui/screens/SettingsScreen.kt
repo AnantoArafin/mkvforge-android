@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material3.FilledTonalButton
@@ -92,9 +93,11 @@ import org.mkvforge.mobile.engine.CommandBuilder
 import org.mkvforge.mobile.engine.EngineStatus
 import org.mkvforge.mobile.model.ThemeMode
 import org.mkvforge.mobile.model.ThemePalette
+import org.mkvforge.mobile.model.formatBytes
 import org.mkvforge.mobile.ui.AppUpdateUiState
 import org.mkvforge.mobile.ui.CoreUpdateUiState
 import org.mkvforge.mobile.ui.LogRecorderUiState
+import org.mkvforge.mobile.ui.StorageUiState
 import org.mkvforge.mobile.ui.StressUiState
 import org.mkvforge.mobile.ui.components.Banner
 import org.mkvforge.mobile.ui.components.DestinationRow
@@ -107,13 +110,12 @@ import org.mkvforge.mobile.ui.components.WorkbenchCard
 import org.mkvforge.mobile.ui.theme.Tangerine
 import org.mkvforge.mobile.updates.AppUpdateChecker
 import org.mkvforge.mobile.updates.CoreUpdateChecker
-import kotlinx.coroutines.delay
 
 private data class SettingsSection(val title: String, val summary: String, val icon: ImageVector)
 
 private val SETTINGS_SECTIONS = listOf(
     SettingsSection("Appearance", "Theme, palette and lite mode", Icons.Rounded.Palette),
-    SettingsSection("General", "Output folder and staging storage", Icons.Rounded.Folder),
+    SettingsSection("Storage", "Storage use, output folder and cache", Icons.Rounded.Storage),
     SettingsSection("Notifications", "Job results and background work", Icons.Rounded.Notifications),
     SettingsSection("Updates", "App version and new releases", Icons.Rounded.SystemUpdate),
     SettingsSection("Engine", "Native tools, stress test and logs", Icons.Rounded.Bolt),
@@ -144,6 +146,10 @@ fun SettingsScreen(
     coreUpdate: CoreUpdateUiState,
     appUpdate: AppUpdateUiState,
     autoCheckAppUpdates: Boolean,
+    storage: StorageUiState,
+    onRefreshStorage: () -> Unit,
+    onClearCache: () -> Unit,
+    onNotify: (String) -> Unit,
     onSetTheme: (ThemeMode) -> Unit,
     onSetPalette: (ThemePalette) -> Unit,
     onSetDynamicColor: (Boolean) -> Unit,
@@ -168,6 +174,9 @@ fun SettingsScreen(
     onSaveLogTxt: () -> Unit,
 ) {
     val bottomInset = LocalBottomDockInset.current
+    LaunchedEffect(tab) {
+        if (tab == 1) onRefreshStorage()
+    }
     // A plain scroll column keeps section open/close swaps out of LazyColumn subcomposition,
     // which could hit a Compose runtime crash when the big About tree closes.
     Column(
@@ -213,6 +222,10 @@ fun SettingsScreen(
                             coreUpdate = coreUpdate,
                             appUpdate = appUpdate,
                             autoCheckAppUpdates = autoCheckAppUpdates,
+                            storage = storage,
+                            onRefreshStorage = onRefreshStorage,
+                            onClearCache = onClearCache,
+                            onNotify = onNotify,
                             onSetTheme = onSetTheme,
                             onSetPalette = onSetPalette,
                             onSetDynamicColor = onSetDynamicColor,
@@ -305,6 +318,10 @@ private fun SettingsSectionContent(
     coreUpdate: CoreUpdateUiState,
     appUpdate: AppUpdateUiState,
     autoCheckAppUpdates: Boolean,
+    storage: StorageUiState,
+    onRefreshStorage: () -> Unit,
+    onClearCache: () -> Unit,
+    onNotify: (String) -> Unit,
     onSetTheme: (ThemeMode) -> Unit,
     onSetPalette: (ThemePalette) -> Unit,
     onSetDynamicColor: (Boolean) -> Unit,
@@ -339,13 +356,16 @@ private fun SettingsSectionContent(
             onSetDynamicColor = onSetDynamicColor,
             onSetLiteMode = onSetLiteMode,
         )
-        1 -> GeneralTab(
+        1 -> StorageTab(
             destinationSet = destinationSet,
             destinationLabel = destinationLabel,
             defaultFolderEnabled = defaultFolderEnabled,
             onSetDefaultFolder = onSetDefaultFolder,
             onChooseDestination = onChooseDestination,
+            storage = storage,
+            onRefreshStorage = onRefreshStorage,
             onClearStaging = onClearStaging,
+            onClearCache = onClearCache,
         )
         2 -> NotificationsTab(
             notificationsAllowed = notificationsAllowed,
@@ -380,6 +400,7 @@ private fun SettingsSectionContent(
             onDisableDeveloperMode = onDisableDeveloperMode,
             onCheckCoreUpdates = onCheckCoreUpdates,
             onSendTestNotification = onSendTestNotification,
+            onNotify = onNotify,
         )
     }
 }
@@ -505,18 +526,84 @@ private fun AppearanceTab(
 }
 
 // ---------------------------------------------------------------------------------------------
-// General
+// Storage
 // ---------------------------------------------------------------------------------------------
 
 @Composable
-private fun GeneralTab(
+private fun StorageTab(
     destinationSet: Boolean,
     destinationLabel: String,
     defaultFolderEnabled: Boolean,
     onSetDefaultFolder: (Boolean) -> Unit,
     onChooseDestination: () -> Unit,
+    storage: StorageUiState,
+    onRefreshStorage: () -> Unit,
     onClearStaging: () -> Unit,
+    onClearCache: () -> Unit,
 ) {
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("App storage", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        "What MKV Forge keeps on this device",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onRefreshStorage, enabled = !storage.loading) {
+                    Text(if (storage.loading) "Checking…" else "Refresh")
+                }
+            }
+            StorageRow(
+                label = "Staged files",
+                detail = "Temporary copies of picked files. They let the native tools read the file.",
+                bytes = storage.stagedBytes,
+            )
+            StorageRow(
+                label = "App cache",
+                detail = "Temporary job files and downloaded update files.",
+                bytes = storage.cacheBytes,
+            )
+            StorageRow(
+                label = "Other app data",
+                detail = "Settings, databases and small app files.",
+                bytes = storage.otherBytes,
+            )
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Total app storage", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                    Text(formatBytes(storage.totalBytes), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            Text(
+                "Staged files are temporary. The app deletes them when a job is saved or a session ends. Clear them now to free space at once.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = onClearStaging,
+                    modifier = Modifier.weight(1f).height(46.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Text("Clear staged files", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                    onClick = onClearCache,
+                    modifier = Modifier.weight(1f).height(46.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Text("Clear cache", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
     WorkbenchCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             ToggleRow(
@@ -539,16 +626,20 @@ private fun GeneralTab(
             )
         }
     }
-    WorkbenchCard {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Staging storage", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            Text(
-                "Picked files are copied to private staging storage so the native tools get real file paths. The copies act as temporary files: they are deleted when a job is saved or a session ends. Clear now to free space at once.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(onClick = onClearStaging) { Text("Clear staged files and history") }
+}
+
+@Composable
+private fun StorageRow(label: String, detail: String, bytes: Long) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Spacer(Modifier.width(10.dp))
+        Text(formatBytes(bytes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
     }
 }
 
@@ -790,6 +881,16 @@ private fun EngineTab(
                     else -> "Not available on this device"
                 },
             )
+            EngineToolRow(
+                label = "mediainfo · Inspect file details",
+                version = engine.mediaInfoVersion,
+                missing = when {
+                    engine.mediaInfoVersion != null -> null
+                    !engine.checked -> "Checking…"
+                    engine.mediaInfoError != null -> engine.mediaInfoError
+                    else -> "Not available on this device"
+                },
+            )
             if (engine.checked && !engine.ready && engine.message != null) {
                 var copied by remember { mutableStateOf(false) }
                 Banner(engine.message, isError = true)
@@ -970,17 +1071,12 @@ private fun AboutTab(
     onDisableDeveloperMode: () -> Unit,
     onCheckCoreUpdates: () -> Unit,
     onSendTestNotification: () -> Unit,
+    onNotify: (String) -> Unit,
 ) {
     val context = LocalContext.current
     var versionTaps by remember(developerMode) { mutableIntStateOf(0) }
     var showLicenses by remember { mutableStateOf(false) }
     var linkCopied by remember { mutableStateOf(false) }
-    LaunchedEffect(linkCopied) {
-        if (linkCopied) {
-            delay(2500)
-            linkCopied = false
-        }
-    }
     WorkbenchCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("About", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -1017,7 +1113,7 @@ private fun AboutTab(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    "Engine: MKVToolNix ${CoreUpdateChecker.BUNDLED_CORE_VERSION} (GPL-2.0) and FFmpeg ${CoreUpdateChecker.BUNDLED_FFMPEG_VERSION} (LGPL-2.1-or-later), stream copy only.",
+                    "Engine: MKVToolNix ${CoreUpdateChecker.BUNDLED_CORE_VERSION} (GPL-2.0), FFmpeg ${CoreUpdateChecker.BUNDLED_FFMPEG_VERSION} (LGPL-2.1-or-later) and MediaInfo ${CoreUpdateChecker.BUNDLED_MEDIAINFO_VERSION} (BSD-2-Clause), stream copy only.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -1043,6 +1139,7 @@ private fun AboutTab(
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("MKV Forge repository", AppUpdateChecker.SOURCE_PAGE))
                                 linkCopied = true
+                                onNotify("GitHub link copied: ${AppUpdateChecker.SOURCE_PAGE}")
                             },
                         ),
                     contentAlignment = Alignment.Center,
@@ -1060,9 +1157,16 @@ private fun AboutTab(
             }
             if (linkCopied) {
                 Text(
-                    "Repository link copied.",
+                    "Link copied: ${AppUpdateChecker.SOURCE_PAGE}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.small)
+                        .clickable(role = Role.Button) {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            clipboard.setPrimaryClip(ClipData.newPlainText("MKV Forge repository", AppUpdateChecker.SOURCE_PAGE))
+                            onNotify("GitHub link copied: ${AppUpdateChecker.SOURCE_PAGE}")
+                        },
                 )
             }
         }
@@ -1078,7 +1182,7 @@ private fun AboutTab(
                     TextButton(onClick = onDisableDeveloperMode) { Text("Turn off") }
                 }
                 Text(
-                    "Bundled core · MKVToolNix ${CoreUpdateChecker.BUNDLED_CORE_VERSION} · FFmpeg ${CoreUpdateChecker.BUNDLED_FFMPEG_VERSION}",
+                    "Bundled core · MKVToolNix ${CoreUpdateChecker.BUNDLED_CORE_VERSION} · FFmpeg ${CoreUpdateChecker.BUNDLED_FFMPEG_VERSION} · MediaInfo ${CoreUpdateChecker.BUNDLED_MEDIAINFO_VERSION}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -1104,6 +1208,17 @@ private fun AboutTab(
                     style = MaterialTheme.typography.bodySmall,
                     color = if (coreUpdate.ffmpegError != null) Tangerine else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                val mediaInfoStatus = when {
+                    coreUpdate.checking -> "Checking the latest MediaInfo version…"
+                    coreUpdate.mediaInfoError != null -> "MediaInfo check failed: ${coreUpdate.mediaInfoError}"
+                    coreUpdate.mediaInfoLatestVersion != null -> "Latest MediaInfo · v${coreUpdate.mediaInfoLatestVersion}"
+                    else -> "Latest MediaInfo · not checked yet"
+                }
+                Text(
+                    mediaInfoStatus,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (coreUpdate.mediaInfoError != null) Tangerine else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (coreUpdate.updateAvailable && coreUpdate.latestVersion != null) {
                     Banner(
                         "New MKVToolNix core libraries are available: v${coreUpdate.latestVersion}. The app needs a new build with the updated tools and libraries.",
@@ -1120,6 +1235,15 @@ private fun AboutTab(
                     )
                     TextButton(onClick = { openExternalUrl(context, coreUpdate.ffmpegReleaseUrl ?: CoreUpdateChecker.FFMPEG_RELEASES_PAGE) }) {
                         Text("Open FFmpeg release page")
+                    }
+                }
+                if (coreUpdate.mediaInfoUpdateAvailable && coreUpdate.mediaInfoLatestVersion != null) {
+                    Banner(
+                        "A new MediaInfo library is available: v${coreUpdate.mediaInfoLatestVersion}. The app needs a new build with the newer MediaInfo library.",
+                        isWarning = false,
+                    )
+                    TextButton(onClick = { openExternalUrl(context, coreUpdate.mediaInfoReleaseUrl ?: CoreUpdateChecker.MEDIAINFO_RELEASES_PAGE) }) {
+                        Text("Open MediaInfo release page")
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

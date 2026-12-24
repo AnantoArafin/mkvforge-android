@@ -39,6 +39,19 @@ class CoreUpdateCheckerTest {
     }
 
     @Test
+    fun parsesHighestMediaInfoRelease() {
+        val tags = JSONArray()
+            .put(JSONObject().put("name", "v22.03"))
+            .put(JSONObject().put("name", "v26.10"))
+            .put(JSONObject().put("name", "v22.09"))
+            .put(JSONObject().put("name", "not-a-version"))
+        val release = CoreUpdateChecker.parseLatestMediaInfoRelease(tags.toString())
+        assertEquals("26.10", release?.version)
+        assertTrue(CoreUpdateChecker.isNewer(release!!.version, CoreUpdateChecker.BUNDLED_MEDIAINFO_VERSION))
+        assertNull(CoreUpdateChecker.parseLatestMediaInfoRelease("[]"))
+    }
+
+    @Test
     fun returnsNullWhenNoReleaseTags() {
         val tags = JSONArray().put(JSONObject().put("name", "main"))
         assertNull(CoreUpdateChecker.parseLatestRelease(tags.toString()))

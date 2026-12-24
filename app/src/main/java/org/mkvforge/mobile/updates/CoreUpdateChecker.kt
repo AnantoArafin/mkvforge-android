@@ -22,17 +22,23 @@ object CoreUpdateChecker {
     /** FFmpeg version of the bundled ffmpeg binary. */
     const val BUNDLED_FFMPEG_VERSION = "9.1"
 
+    /** MediaInfoLib version of the MediaInfo JNI library used by Inspect. */
+    const val BUNDLED_MEDIAINFO_VERSION = "22.05"
+
     const val TAGS_API = "https://codeberg.org/api/v1/repos/mbunkus/mkvtoolnix/tags?limit=20"
     const val RELEASES_PAGE = "https://codeberg.org/mbunkus/mkvtoolnix/releases"
     const val RELEASE_TAG_URL = "https://codeberg.org/mbunkus/mkvtoolnix/releases/tag/release-"
 
     const val FFMPEG_RELEASES_PAGE = "https://ffmpeg.org/releases/"
 
+    const val MEDIAINFO_TAGS_API = "https://api.github.com/repos/MediaArea/MediaInfoLib/tags?per_page=20"
+    const val MEDIAINFO_RELEASES_PAGE = "https://github.com/MediaArea/MediaInfoLib/tags"
+
     /** Tools and support libraries that ship inside the native engine. */
     val BUNDLED_CORE_COMPONENTS = listOf(
         "mkvmerge", "mkvinfo", "mkvextract", "mkvpropedit",
         "Qt 6", "libmatroska", "libebml", "Boost", "libFLAC", "libogg", "libvorbis",
-        "libdvdread", "ICU", "zlib", "zstd",
+        "libdvdread", "ICU", "zlib", "zstd", "MediaInfo", "ZenLib",
     )
 
     private val RELEASE_TAG = Regex("""release-(\d+(?:\.\d+){1,2})""")
@@ -78,6 +84,38 @@ object CoreUpdateChecker {
             if (best == null || isNewer(version, best)) best = version
         }
         return best
+    }
+
+    /** Reads the MediaInfoLib tags JSON and returns the highest release tag. */
+    fun parseLatestMediaInfoRelease(tagsJson: String): CoreRelease? {
+        val array = JSONArray(tagsJson)
+        var best: String? = null
+        for (index in 0 until array.length()) {
+            val name = array.optJSONObject(index)?.optString("name").orEmpty().trim()
+            val version = name.removePrefix("v").removePrefix("V")
+            if (!version.matches(VERSION)) continue
+            if (best == null || isNewer(version, best)) best = version
+        }
+        val version = best ?: return null
+        return CoreRelease(version, MEDIAINFO_RELEASES_PAGE)
+    }
+
+    /** Runs the MediaInfoLib release check. Call this from a background thread. */
+    fun fetchLatestMediaInfo(): String {
+        val connection = (URL(MEDIAINFO_TAGS_API).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            setRequestProperty("User-Agent", "MKVForge-Android")
+            setRequestProperty("Accept", "application/vnd.github+json")
+        }
+        try {
+            val code = connection.responseCode
+            if (code !in 200..299) error("The MediaInfo update server answered with HTTP $code.")
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use(BufferedReader::readText)
+            return parseLatestMediaInfoRelease(body)?.version ?: error("No MediaInfo release found in the update response.")
+        } finally {
+            connection.disconnect()
+        }
     }
 
     /** Runs the FFmpeg release check. Call this from a background thread. */

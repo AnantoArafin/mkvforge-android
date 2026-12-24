@@ -209,11 +209,13 @@ data class MuxDraft(
         }
     }
 
-    /** The final output format, after an extension typed in the output name. */
+    /**
+     * The final output format. Auto picks the container from the kept tracks only:
+     * video or other tracks → MKV, audio → MKA, subtitles only → MKS. A typed extension in the
+     * output name does not lock the format, so removing the video track still gives MKA in Auto.
+     */
     val finalExportFormat: ExportFormat
         get() {
-            val typed = outputName.trim().substringAfterLast('.', "")
-            ExportFormat.fromExtension(typed)?.let { return it }
             if (exportFormat != ExportFormat.Auto) return exportFormat
             val container = if (autoFormat) (autoContainer() ?: ContainerFormat.MKV) else format
             return ExportFormat.fromContainer(container)

@@ -1,5 +1,26 @@
 # Changelog
 
+## v2.2.0 — Output tab, Storage settings and a fuller Home
+
+### Added
+- **Output tab in Lab.** The Output settings are a tab now, next to Extract. The tab shows the output name, format, split, destination, command preview and the rename button. Tap the bottom Output card to open the **Rename output** window, which also lets you change the output folder.
+- **Save log to a file.** Every log view now has a **Save log** button. Pick a folder in the built-in picker and the app writes the log file there directly.
+- **Storage section in Settings.** The old General section is now **Storage**. It shows how much space the app uses: staged files, cache, other app data and the total. It has **Clear staged files** and **Clear cache** buttons, plus the output folder card. Cache clear is blocked while a job runs.
+- **MediaInfo in engine checks.** Settings → Engine shows the MediaInfo library version. Developer mode also checks the latest MediaInfoLib release. Home has a compact status card with the engine state, MediaInfo state and the current output folder.
+- **Tip card on Home.** A short tip card sits above the recent files. The tip changes each day.
+
+### Changed
+- **Home recent files show one file.** The list sits at the bottom of Home, below the other cards. A **Show all N files** button opens the rest.
+- **Smaller toast gap.** The toast now sits closer to the bottom tab bar.
+- **Auto format uses the name only.** A typed file extension in the output name no longer changes the format while the format is on Auto. The extension picks the format only when you rename the output.
+- **More room on portrait screens.** The app frame has no side spacing and square corners in portrait. Landscape keeps the 6 dp frame and rounded corners.
+- **Copied link is shown.** Long-press on the GitHub link shows a toast and the About card shows the exact link. Tap the link to copy it again.
+- **About lists MediaInfo.** The bundled core line in About now includes the MediaInfo version.
+
+### Fixed
+- **Inspect MediaInfo read.** Inspect now calls the MediaInfo library directly, with a text-view fallback for newer library versions. Files that showed no MediaInfo details before now show the full report. The app log records the MediaInfo result.
+- **Removing a Lab file clears its traces.** Removing a file from the Lab also clears it from Inspect, recent files and temporary files.
+
 ## v2.1.6 — MediaInfo Inspect, temporary files and a compact Lab
 
 ### Added

@@ -29,7 +29,9 @@ import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -75,12 +77,24 @@ import org.mkvforge.mobile.ui.theme.Tangerine
 private val ENGINE_VERSION_REGEX = Regex("v?([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)")
 
 /** Recent files shown on Home before the "show all" button. */
-private const val RECENTS_PREVIEW = 3
+private const val RECENTS_PREVIEW = 1
+
+private val HOME_TIPS = listOf(
+    "Drag the handle in Tracks to change the track order before you mux.",
+    "Drop the video track and leave format on Auto to get an audio-only MKA file.",
+    "Tap Inspect on Home to read a file with the full MediaInfo library.",
+    "Failed or cancelled jobs keep their working files, so you can try again.",
+    "Set a default output folder in Settings → Storage to skip the save question.",
+    "Long-press a button with a link to copy the link.",
+)
 
 @Composable
 fun HomeScreen(
     engine: EngineStatus,
     recents: List<RecentFile>,
+    destinationLabel: String,
+    destinationSet: Boolean,
+    defaultFolderEnabled: Boolean,
     themeMode: ThemeMode,
     mux: MuxUiState,
     runningJob: JobStatus.Running?,
@@ -99,13 +113,14 @@ fun HomeScreen(
     val draft = mux.draft
     val workspaceActive = draft.sources.isNotEmpty()
     val keptTracks = draft.orderedTracks.count { it.second.included }
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = ScreenHorizontalPadding,
             end = ScreenHorizontalPadding,
             top = 8.dp,
-            bottom = LocalBottomDockInset.current + 26.dp,
+            bottom = LocalBottomDockInset.current + 58.dp,
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -232,8 +247,16 @@ fun HomeScreen(
         }
 
         item {
-            EngineStrip(engine = engine, onRefreshEngine = onRefreshEngine)
+            StatusCard(
+                engine = engine,
+                destinationLabel = destinationLabel,
+                destinationSet = destinationSet,
+                defaultFolderEnabled = defaultFolderEnabled,
+                onRefreshEngine = onRefreshEngine,
+            )
         }
+
+        item { TipCard() }
 
         if (recents.isNotEmpty()) {
             item {
@@ -262,7 +285,13 @@ fun HomeScreen(
                             modifier = Modifier.size(18.dp),
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text(if (showAllRecents) "Show fewer" else "Show all ${recents.size}")
+                        Text(
+                            if (showAllRecents) {
+                                "Show fewer"
+                            } else {
+                                "Show all ${recents.size} files"
+                            },
+                        )
                     }
                 }
             }
@@ -294,74 +323,167 @@ fun HomeScreen(
             }
         }
 
-        item {
-            Text(
-                "MKV Forge is an independent app. It runs the MKVToolNix command line tools and is not affiliated with or endorsed by the MKVToolNix project. Built with AI tools: the project owner provides ideas, direction and bug reports.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 4.dp),
+    }
+    // App note stays low, in the gap just above the bottom tab bar.
+    Text(
+        "MKV Forge is an independent app. It runs the MKVToolNix command line tools and is not affiliated with or endorsed by the MKVToolNix project. Built with AI tools: the project owner provides ideas, direction and bug reports.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(
+                start = ScreenHorizontalPadding + 4.dp,
+                end = ScreenHorizontalPadding + 4.dp,
+                bottom = (LocalBottomDockInset.current - 22.dp).coerceAtLeast(8.dp),
+            ),
+    )
+    }
+}
+
+@Composable
+private fun StatusCard(
+    engine: EngineStatus,
+    destinationLabel: String,
+    destinationSet: Boolean,
+    defaultFolderEnabled: Boolean,
+    onRefreshEngine: () -> Unit,
+) {
+    val version = remember(engine.tools) {
+        engine.tools.values.firstOrNull()?.let { ENGINE_VERSION_REGEX.find(it)?.groupValues?.get(1) }
+    }
+    val engineTone = when {
+        engine.ready -> MaterialTheme.colorScheme.primary
+        !engine.checked -> Tangerine
+        else -> MaterialTheme.colorScheme.error
+    }
+    val engineValue = when {
+        engine.ready -> "Ready · ${version ?: "104.0"} · ${engine.abi}"
+        !engine.checked -> "Checking…"
+        else -> "Unavailable"
+    }
+    val mediaInfoTone = when {
+        engine.mediaInfoVersion != null -> MaterialTheme.colorScheme.primary
+        engine.checked -> MaterialTheme.colorScheme.error
+        else -> Tangerine
+    }
+    val mediaInfoValue = when {
+        engine.mediaInfoVersion != null -> "${engine.mediaInfoVersion} · ready"
+        engine.checked -> "Unavailable"
+        else -> "Checking…"
+    }
+    val outputValue = when {
+        !destinationSet -> "Not set · you pick on export"
+        defaultFolderEnabled -> destinationLabel
+        else -> "$destinationLabel · ask on export"
+    }
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            StatusRow(
+                icon = Icons.Rounded.Bolt,
+                label = "Engine",
+                value = engineValue,
+                tone = engineTone,
+                onClick = onRefreshEngine,
+            )
+            StatusRow(
+                icon = Icons.Rounded.Info,
+                label = "MediaInfo",
+                value = mediaInfoValue,
+                tone = mediaInfoTone,
+            )
+            StatusRow(
+                icon = Icons.Rounded.FolderOpen,
+                label = "Output folder",
+                value = outputValue,
+                tone = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
 
 @Composable
-private fun EngineStrip(engine: EngineStatus, onRefreshEngine: () -> Unit) {
-    val ready = engine.ready
-    val dotColor = when {
-        ready -> MaterialTheme.colorScheme.primary
-        !engine.checked -> Tangerine
-        else -> MaterialTheme.colorScheme.error
+private fun StatusRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    value: String,
+    tone: Color,
+    onClick: (() -> Unit)? = null,
+) {
+    val content: @Composable () -> Unit = {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null, tint = tone, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
-    val version = remember(engine.tools) {
-        engine.tools.values.firstOrNull()?.let { ENGINE_VERSION_REGEX.find(it)?.groupValues?.get(1) }
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            color = Color.Transparent,
+            modifier = Modifier.fillMaxWidth(),
+        ) { content() }
+    } else {
+        content()
+    }
+}
+
+@Composable
+private fun TipCard() {
+    val tip = remember {
+        val day = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR)
+        HOME_TIPS[day % HOME_TIPS.size]
     }
     Surface(
-        onClick = onRefreshEngine,
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(dotColor.copy(alpha = 0.16f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(modifier = Modifier.size(11.dp).clip(CircleShape).background(dotColor))
-            }
-            Spacer(Modifier.width(12.dp))
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                Icons.Rounded.Lightbulb,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(10.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = when {
-                        ready -> "Native engine ready"
-                        !engine.checked -> "Checking native engine…"
-                        else -> "Native engine unavailable"
-                    },
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text = "TIP",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    letterSpacing = 1.2.sp,
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = when {
-                        ready -> "Engine ${version ?: "104.0"} · ${engine.toolCount} tools" + (if (engine.ffmpegReady) " + FFmpeg" else "") + " · ${engine.abi}"
-                        !engine.checked -> "Starting mkvmerge, mkvinfo, mkvextract and mkvpropedit"
-                        else -> engine.message ?: "The bundled tools could not start."
-                    },
+                    text = tip,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = if (ready) 2 else 4,
-                    overflow = TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             }
-            Spacer(Modifier.width(8.dp))
-            InfoChip(
-                text = if (ready) "ARM64" else if (engine.checked) "CHECK" else "…",
-                container = if (ready) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-                content = if (ready) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

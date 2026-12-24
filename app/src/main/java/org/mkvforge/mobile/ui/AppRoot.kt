@@ -166,7 +166,8 @@ private fun AppShell(viewModel: AppViewModel) {
     var dismissedJobId by remember { mutableStateOf<String?>(null) }
     // Start with only the About section open.
     var settingsTab by rememberSaveable { mutableIntStateOf(SETTINGS_ABOUT_INDEX) }
-    var pendingLogText by remember { mutableStateOf("") }
+    var pendingSaveLogText by remember { mutableStateOf<String?>(null) }
+    var pendingSaveLogName by remember { mutableStateOf("") }
     var crashLog by remember { mutableStateOf(CrashLogger.pendingCrash(context)) }
     var pickerRequest by remember { mutableStateOf<PickerRequest?>(null) }
     var storageAccess by remember { mutableStateOf(FileBrowser.hasStorageAccess(context)) }
@@ -234,22 +235,6 @@ private fun AppShell(viewModel: AppViewModel) {
                 )
             }
         }
-    }
-
-    val saveLogTxt = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri: Uri? ->
-        if (uri != null) {
-            val ok = runCatching {
-                context.contentResolver.openOutputStream(uri, "w")?.use { output ->
-                    output.write(pendingLogText.toByteArray(Charsets.UTF_8))
-                } ?: error("Cannot open the selected file.")
-            }.isSuccess
-            viewModel.notify(if (ok) "Log saved as TXT file." else "Could not save the log file.")
-        }
-    }
-    fun launchSaveLog(text: String) {
-        pendingLogText = text
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        runCatching { saveLogTxt.launch("mkvforge-log-$stamp.txt") }
     }
 
     val pickInspect = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -327,6 +312,26 @@ private fun AppShell(viewModel: AppViewModel) {
                 block()
             }
         }
+    }
+
+    // Logs save into a real folder picked with the built-in file picker, not the stock file manager.
+    fun launchSaveLog(text: String) {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        pendingSaveLogText = text
+        pendingSaveLogName = "mkvforge-log-$stamp.txt"
+        storageAccess = FileBrowser.hasStorageAccess(context)
+        pickerRequest = PickerRequest(
+            title = "Choose a folder to save the log",
+            mode = PickerMode.Folder,
+            onFolderPath = { path ->
+                val logText = pendingSaveLogText
+                val fileName = pendingSaveLogName
+                pendingSaveLogText = null
+                if (logText != null && fileName.isNotBlank()) {
+                    viewModel.saveLogFile(File(path, fileName), logText)
+                }
+            },
+        )
     }
 
     LaunchedEffect(Unit) {
@@ -476,7 +481,7 @@ private fun AppShell(viewModel: AppViewModel) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, bottom = 104.dp),
+                .padding(start = 16.dp, end = 16.dp, bottom = 72.dp),
         )
 
         val liveJobId = runningJobId
@@ -530,6 +535,7 @@ private fun AppShell(viewModel: AppViewModel) {
                 onDismiss = {
                     pickerRequest = null
                     pendingAfterDestination = null
+                    pendingSaveLogText = null
                 },
             )
         }
@@ -575,12 +581,18 @@ private fun HomeRoute(
 ) {
     val engine by viewModel.engine.collectAsStateWithLifecycle()
     val recents by viewModel.recents.collectAsStateWithLifecycle()
+    val destinationUri by viewModel.destinationUri.collectAsStateWithLifecycle()
+    val destinationLabel by viewModel.destinationLabel.collectAsStateWithLifecycle()
+    val defaultFolderEnabled by viewModel.defaultFolderEnabled.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val muxState by viewModel.mux.collectAsStateWithLifecycle()
     val jobStatus by JobManager.status.collectAsStateWithLifecycle()
     HomeScreen(
         engine = engine,
         recents = recents,
+        destinationLabel = destinationLabel,
+        destinationSet = !destinationUri.isNullOrBlank(),
+        defaultFolderEnabled = defaultFolderEnabled,
         themeMode = themeMode,
         mux = muxState,
         runningJob = jobStatus as? JobStatus.Running,
@@ -711,6 +723,7 @@ private fun SettingsRoute(
     val developerMode by viewModel.developerMode.collectAsStateWithLifecycle()
     val coreUpdate by viewModel.coreUpdate.collectAsStateWithLifecycle()
     val appUpdate by viewModel.appUpdate.collectAsStateWithLifecycle()
+    val storage by viewModel.storage.collectAsStateWithLifecycle()
     SettingsScreen(
         tab = settingsTab,
         onSetTab = onSetSettingsTab,
@@ -731,6 +744,10 @@ private fun SettingsRoute(
         coreUpdate = coreUpdate,
         appUpdate = appUpdate,
         autoCheckAppUpdates = autoCheckAppUpdates,
+        storage = storage,
+        onRefreshStorage = viewModel::refreshStorageInfo,
+        onClearCache = viewModel::clearCache,
+        onNotify = viewModel::notify,
         onSetTheme = viewModel::setTheme,
         onSetPalette = viewModel::setPalette,
         onSetDynamicColor = viewModel::setDynamicColor,

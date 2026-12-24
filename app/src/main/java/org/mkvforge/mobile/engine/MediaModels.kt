@@ -19,6 +19,10 @@ data class EngineStatus(
     val ffmpegVersion: String? = null,
     /** Why FFmpeg did not start, when it could not be used. */
     val ffmpegError: String? = null,
+    /** Version of the bundled MediaInfo library, when it could be loaded. */
+    val mediaInfoVersion: String? = null,
+    /** Why MediaInfo could not be loaded, when it is not available. */
+    val mediaInfoError: String? = null,
 ) {
     val toolCount: Int get() = tools.size
 }

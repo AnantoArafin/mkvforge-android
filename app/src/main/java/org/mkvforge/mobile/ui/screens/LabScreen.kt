@@ -59,7 +59,6 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -68,7 +67,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -150,10 +148,13 @@ import org.mkvforge.mobile.ui.components.trackKindColors
 import org.mkvforge.mobile.ui.components.trackKindIcon
 import org.mkvforge.mobile.ui.theme.LocalLiteMode
 
-private val LAB_TABS = listOf("Tracks", "Metadata", "Chapters & extras", "Extract")
+private val LAB_TABS = listOf("Tracks", "Metadata", "Chapters & extras", "Output", "Extract")
+
+/** Index of the Output tab in [LAB_TABS]. */
+private const val LAB_TAB_OUTPUT = 3
 
 /** Index of the Extract tab in [LAB_TABS]. */
-private const val LAB_TAB_EXTRACT = 3
+private const val LAB_TAB_EXTRACT = 4
 
 @Composable
 fun LabScreen(
@@ -203,7 +204,6 @@ fun LabScreen(
     val destinationSet = !destinationUri.isNullOrBlank()
     val jobRunning = runningJob != null
     var renameOutputOpen by remember { mutableStateOf(false) }
-    var outputSheetOpen by remember { mutableStateOf(false) }
     val bottomInset = LocalBottomDockInset.current
     val previewCommand = remember(draft, state.chapters, destinationLabel) {
         val base = CommandBuilder.previewMuxCommand(draft, if (destinationSet) destinationLabel else "Destination")
@@ -311,6 +311,18 @@ fun LabScreen(
                     onCancelJob = onCancelJob,
                     onShowLog = onShowLog,
                 )
+                LAB_TAB_OUTPUT -> LabOutputTab(
+                    draft = draft,
+                    engine = engine,
+                    previewCommand = previewCommand,
+                    runningJob = runningJob,
+                    bottomInset = bottomInset,
+                    onUpdateDraft = onUpdateDraft,
+                    onCopyCommand = onCopyCommand,
+                    onCancelJob = onCancelJob,
+                    onShowLog = onShowLog,
+                    onOpenRename = { renameOutputOpen = true },
+                )
                 else -> LabExtractTab(
                     extract = extract,
                     sources = draft.sources,
@@ -354,7 +366,7 @@ fun LabScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable(enabled = !onExtractTab, role = Role.Button) { outputSheetOpen = true }
+                            .clickable(enabled = !onExtractTab, role = Role.Button) { renameOutputOpen = true }
                             .padding(vertical = 2.dp),
                     ) {
                         Text(dockTitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -401,26 +413,12 @@ fun LabScreen(
             }
         }
 
-        if (outputSheetOpen && !onExtractTab) {
-            OutputSheet(
-                draft = draft,
-                engine = engine,
-                previewCommand = previewCommand,
-                destinationSet = destinationSet,
-                destinationLabel = destinationLabel,
-                runningJob = runningJob,
-                onDismiss = { outputSheetOpen = false },
-                onUpdateDraft = onUpdateDraft,
-                onChooseDestination = onChooseDestination,
-                onCopyCommand = onCopyCommand,
-                onCancelJob = onCancelJob,
-                onShowLog = onShowLog,
-            )
-        }
-
         if (renameOutputOpen && !onExtractTab) {
             OutputRenameDialog(
                 currentName = draft.outputFileName,
+                destinationSet = destinationSet,
+                destinationLabel = destinationLabel,
+                onChooseDestination = onChooseDestination,
                 onDismiss = { renameOutputOpen = false },
                 onApply = { name, extension ->
                     val format = ExportFormat.fromExtension(extension)
@@ -454,6 +452,9 @@ fun LabScreen(
 @Composable
 private fun OutputRenameDialog(
     currentName: String,
+    destinationSet: Boolean,
+    destinationLabel: String,
+    onChooseDestination: () -> Unit,
     onDismiss: () -> Unit,
     onApply: (String, String) -> Unit,
 ) {
@@ -471,7 +472,10 @@ private fun OutputRenameDialog(
             color = MaterialTheme.colorScheme.surface,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Text(
                     "Rename output",
                     style = MaterialTheme.typography.titleLarge,
@@ -511,6 +515,13 @@ private fun OutputRenameDialog(
                         }
                     },
                     shape = RoundedCornerShape(16.dp),
+                )
+                DestinationRow(
+                    label = if (destinationSet) "Output folder · $destinationLabel" else "Choose output folder",
+                    sublabel = if (destinationSet) "Tap to pick a different folder" else "Needed before starting a job",
+                    isSet = destinationSet,
+                    onClick = onChooseDestination,
+                    tag = "rename_destination",
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1580,65 +1591,45 @@ private fun ChapterEditCard(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Output sheet (opened from the bottom Output card)
+// Output tab: output format, split and the command preview
 // ---------------------------------------------------------------------------------------------
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OutputSheet(
+private fun LabOutputTab(
     draft: MuxDraft,
     engine: EngineStatus,
     previewCommand: String,
-    destinationSet: Boolean,
-    destinationLabel: String,
     runningJob: JobStatus.Running?,
-    onDismiss: () -> Unit,
+    bottomInset: androidx.compose.ui.unit.Dp,
     onUpdateDraft: ((MuxDraft) -> MuxDraft) -> Unit,
-    onChooseDestination: () -> Unit,
     onCopyCommand: () -> Unit,
     onCancelJob: () -> Unit,
     onShowLog: () -> Unit,
+    onOpenRename: () -> Unit,
 ) {
     val validation = remember(draft) { draft.validationError() }
     val finalFormat = draft.finalExportFormat
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("Output settings", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-            if (runningJob != null) RunningBanner(runningJob, onCancelJob, onShowLog)
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 10.dp, bottom = bottomInset + 104.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob, onShowLog) }
+        item {
             WorkbenchCard {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Output name", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                    OutlinedTextField(
-                        value = draft.outputName,
-                        onValueChange = { value -> onUpdateDraft { it.copy(outputName = value) } },
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("File name") },
-                        placeholder = { Text("My movie") },
-                        singleLine = true,
-                        suffix = { Text(".${finalFormat.extension}", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold) },
-                        shape = RoundedCornerShape(16.dp),
-                    )
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Output file", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     Text(
                         "Will write: ${draft.outputFileName} · ${finalFormat.label}" +
                             if (draft.needsFfmpeg) " (mkvmerge makes Matroska, then FFmpeg moves the streams into the new container without re-encoding)" else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    DestinationRow(
-                        label = if (destinationSet) "Output folder · $destinationLabel" else "Choose output folder",
-                        sublabel = if (destinationSet) "Tap to pick a different folder" else "Needed before starting a job",
-                        isSet = destinationSet,
-                        onClick = onChooseDestination,
-                        tag = "lab_destination",
-                    )
+                    TextButton(onClick = onOpenRename) { Text("Rename output or change folder") }
                 }
             }
+        }
+        item {
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = if (validation == null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
@@ -1668,6 +1659,8 @@ private fun OutputSheet(
                     }
                 }
             }
+        }
+        item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(
                     title = "Output format",
@@ -1721,6 +1714,8 @@ private fun OutputSheet(
                     Banner("FFmpeg is not available on this device. Choose a Matroska format instead.", isError = true)
                 }
             }
+        }
+        item {
             WorkbenchCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Split output", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -1782,6 +1777,8 @@ private fun OutputSheet(
                     }
                 }
             }
+        }
+        item {
             CommandPreview(
                 command = previewCommand.ifBlank { "mkvmerge --output <file> …" },
                 onCopy = onCopyCommand,

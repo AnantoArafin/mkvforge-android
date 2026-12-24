@@ -62,12 +62,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import android.content.res.Configuration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,6 +93,8 @@ fun AppBackground(content: @Composable BoxScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     val dark = org.mkvforge.mobile.ui.theme.LocalMkvDarkTheme.current
     val lite = org.mkvforge.mobile.ui.theme.LocalLiteMode.current
+    // Portrait fills the screen edge to edge. Landscape keeps the framed, rounded look.
+    val portrait = LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
     val base = if (lite) {
         Brush.verticalGradient(listOf(colors.background, colors.background))
     } else {
@@ -102,7 +106,8 @@ fun AppBackground(content: @Composable BoxScope.() -> Unit) {
             ),
         )
     }
-    // A thin frame around the whole app with rounded screen corners.
+    // Landscape: a thin frame around the whole app with rounded screen corners.
+    // Portrait: no padding on the left and right, and a smaller top padding.
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -111,8 +116,14 @@ fun AppBackground(content: @Composable BoxScope.() -> Unit) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(6.dp)
-                .clip(RoundedCornerShape(26.dp))
+                .then(
+                    if (portrait) {
+                        Modifier.padding(start = 0.dp, end = 0.dp, top = 2.dp, bottom = 0.dp)
+                    } else {
+                        Modifier.padding(6.dp)
+                    },
+                )
+                .clip(if (portrait) RoundedCornerShape(0.dp) else RoundedCornerShape(26.dp))
                 .background(base),
         ) {
             if (!lite) {
