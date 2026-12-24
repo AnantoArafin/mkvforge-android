@@ -1,5 +1,18 @@
 # Changelog
 
+## v2.1.4 — Built-in file picker and FFmpeg 9.1
+
+### Added
+- **Built-in file picker.** Every file and folder button in the app now opens the app's own file manager instead of the Android picker. It opens on Internal storage and lists other storage such as an SD card. Folders come first, and each file shows its size and date. Go up a folder with the arrow button, or back to the storage list with the storage button. You can pick one file, mark several files, or choose the current folder as the output folder.
+- **File access screen.** On the first use, the picker asks for file access with an **Allow access** button. On Android 11 and newer this opens the "All files access" switch. On Android 10 and older it asks for the storage permission. The screen also has an **Open system file picker instead** button, so you can always pick files without this permission.
+
+### Changed
+- **Output folder can be a plain folder path.** When you choose a folder in the built-in picker, the app saves output there directly. If a file with the same name already exists, the app adds " (1)", " (2)" and so on, so it never overwrites a file. A folder chosen earlier with the system picker still works.
+- **FFmpeg updated to 9.1.** The bundled FFmpeg used for container conversion and non-Matroska imports is now version 9.1 (LGPL-2.1-or-later), the latest stable release. It still copies video and audio without re-encoding.
+
+### Privacy
+- **PRIVACY.md** now lists the file access permission and what the app uses it for.
+
 ## v2.1.3 — Crash popup and a Settings crash fix
 
 ### Added

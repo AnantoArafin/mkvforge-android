@@ -9,7 +9,7 @@
 # encoders for video or audio, so FFmpeg never re-encodes video or audio.
 # The build has no GPL or nonfree parts and is licensed under LGPL-2.1-or-later.
 #
-# Requirements: Android NDK r27 or newer, FFmpeg 7.1 source tree.
+# Requirements: Android NDK r27 or newer, FFmpeg 9.1 source tree.
 # usage: scripts/build-ffmpeg.sh <ffmpeg-source-dir> <ndk-dir> <aarch64-binary-output>
 
 set -euo pipefail
@@ -47,7 +47,7 @@ cd "$BUILD_DIR"
     --disable-ffplay --disable-ffprobe \
     --disable-doc --disable-debug --disable-network --disable-autodetect \
     --disable-everything --disable-gpl --disable-nonfree \
-    --disable-avdevice --disable-postproc \
+    --disable-avdevice \
     --disable-encoders --disable-decoders --disable-hwaccels --disable-devices \
     --disable-iconv \
     --enable-protocol=file,pipe \

@@ -91,14 +91,17 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import org.mkvforge.mobile.data.FileBrowser
 import org.mkvforge.mobile.job.JobManager
 import org.mkvforge.mobile.job.JobStatus
 import org.mkvforge.mobile.log.CrashLogger
 import org.mkvforge.mobile.model.ThemeMode
 import org.mkvforge.mobile.model.ThemePalette
 import org.mkvforge.mobile.ui.components.AppBackground
+import org.mkvforge.mobile.ui.components.FilePickerDialog
 import org.mkvforge.mobile.ui.components.LocalBottomDockInset
 import org.mkvforge.mobile.ui.components.LocalWideLayout
+import org.mkvforge.mobile.ui.components.PickerMode
 import org.mkvforge.mobile.ui.screens.HomeScreen
 import org.mkvforge.mobile.ui.screens.InspectScreen
 import org.mkvforge.mobile.ui.screens.JobResultScreen
@@ -106,12 +109,22 @@ import org.mkvforge.mobile.ui.screens.LabScreen
 import org.mkvforge.mobile.ui.screens.SettingsScreen
 import org.mkvforge.mobile.ui.theme.LocalLiteMode
 import org.mkvforge.mobile.ui.theme.MkvTheme
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /** Index of the About card in the Settings accordion. */
 private const val SETTINGS_ABOUT_INDEX = 5
+
+/** One open request for the built-in file picker. */
+private data class PickerRequest(
+    val title: String,
+    val mode: PickerMode,
+    val systemLaunch: (() -> Unit)? = null,
+    val onFiles: (List<Uri>) -> Unit = {},
+    val onFolderPath: ((String) -> Unit)? = null,
+)
 
 private fun destinationIcon(destination: AppDestination): ImageVector = when (destination) {
     AppDestination.Home -> Icons.Rounded.Home
@@ -154,6 +167,8 @@ private fun AppShell(viewModel: AppViewModel) {
     var settingsTab by rememberSaveable { mutableIntStateOf(SETTINGS_ABOUT_INDEX) }
     var pendingLogText by remember { mutableStateOf("") }
     var crashLog by remember { mutableStateOf(CrashLogger.pendingCrash(context)) }
+    var pickerRequest by remember { mutableStateOf<PickerRequest?>(null) }
+    var storageAccess by remember { mutableStateOf(FileBrowser.hasStorageAccess(context)) }
 
     // Read permissions and battery state again every time the app comes back.
     var notificationsGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
@@ -164,6 +179,7 @@ private fun AppShell(viewModel: AppViewModel) {
             if (event == Lifecycle.Event.ON_RESUME) {
                 notificationsGranted = hasNotificationPermission(context)
                 batteryOptimized = isBatteryOptimized(context)
+                storageAccess = FileBrowser.hasStorageAccess(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -193,6 +209,21 @@ private fun AppShell(viewModel: AppViewModel) {
             )
         }.onFailure {
             runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        }
+    }
+
+    val legacyStoragePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        storageAccess = FileBrowser.hasStorageAccess(context)
+    }
+    fun requestStorageAccess() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            FileBrowser.openStorageAccessSettings(context)
+        } else {
+            runCatching {
+                legacyStoragePermission.launch(
+                    arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                )
+            }
         }
     }
 
@@ -252,7 +283,32 @@ private fun AppShell(viewModel: AppViewModel) {
     }
     fun chooseDestination(action: (() -> Unit)? = null) {
         pendingAfterDestination = action
-        runCatching { pickDestination.launch(null) }
+        storageAccess = FileBrowser.hasStorageAccess(context)
+        pickerRequest = PickerRequest(
+            title = "Choose an output folder",
+            mode = PickerMode.Folder,
+            systemLaunch = { runCatching { pickDestination.launch(null) } },
+            onFolderPath = { path ->
+                viewModel.onDestinationPathPicked(path)
+                val pending = pendingAfterDestination
+                pendingAfterDestination = null
+                pending?.invoke()
+            },
+        )
+    }
+    fun openFilePicker(
+        title: String,
+        mode: PickerMode,
+        systemLaunch: () -> Unit,
+        onFiles: (List<Uri>) -> Unit,
+    ) {
+        storageAccess = FileBrowser.hasStorageAccess(context)
+        pickerRequest = PickerRequest(
+            title = title,
+            mode = mode,
+            systemLaunch = systemLaunch,
+            onFiles = onFiles,
+        )
     }
     fun startWithDestinationCheck(block: () -> Unit) {
         val useDefault = viewModel.defaultFolderEnabled.value && !viewModel.destinationUri.value.isNullOrBlank()
@@ -296,23 +352,71 @@ private fun AppShell(viewModel: AppViewModel) {
                             when (screen) {
                                 AppDestination.Home -> HomeRoute(
                                     viewModel = viewModel,
-                                    onInspectFile = { runCatching { pickInspect.launch(arrayOf("*/*")) } },
+                                    onInspectFile = {
+                                        openFilePicker(
+                                            title = "Choose a file to inspect",
+                                            mode = PickerMode.File,
+                                            systemLaunch = { runCatching { pickInspect.launch(arrayOf("*/*")) } },
+                                        ) { uris -> uris.firstOrNull()?.let(viewModel::inspectUri) }
+                                    },
                                 )
                                 AppDestination.Lab -> LabRoute(
                                     viewModel = viewModel,
-                                    onAddSingleSource = { runCatching { pickLabSingleSource.launch(arrayOf("*/*")) } },
-                                    onAddSources = { runCatching { pickLabSources.launch(arrayOf("*/*")) } },
-                                    onAddChapter = { runCatching { pickLabChapter.launch(arrayOf("*/*")) } },
-                                    onAddTags = { runCatching { pickLabTags.launch(arrayOf("*/*")) } },
-                                    onAddAttachments = { runCatching { pickLabAttachments.launch(arrayOf("*/*")) } },
-                                    onPickExtractFile = { runCatching { pickExtract.launch(arrayOf("*/*")) } },
+                                    onAddSingleSource = {
+                                        openFilePicker(
+                                            title = "Add a source file",
+                                            mode = PickerMode.File,
+                                            systemLaunch = { runCatching { pickLabSingleSource.launch(arrayOf("*/*")) } },
+                                        ) { viewModel.addMuxSources(it) }
+                                    },
+                                    onAddSources = {
+                                        openFilePicker(
+                                            title = "Add source files",
+                                            mode = PickerMode.Files,
+                                            systemLaunch = { runCatching { pickLabSources.launch(arrayOf("*/*")) } },
+                                        ) { viewModel.addMuxSources(it) }
+                                    },
+                                    onAddChapter = {
+                                        openFilePicker(
+                                            title = "Choose a chapter file",
+                                            mode = PickerMode.File,
+                                            systemLaunch = { runCatching { pickLabChapter.launch(arrayOf("*/*")) } },
+                                        ) { uris -> uris.firstOrNull()?.let(viewModel::addMuxChapter) }
+                                    },
+                                    onAddTags = {
+                                        openFilePicker(
+                                            title = "Choose a tags file",
+                                            mode = PickerMode.File,
+                                            systemLaunch = { runCatching { pickLabTags.launch(arrayOf("*/*")) } },
+                                        ) { uris -> uris.firstOrNull()?.let(viewModel::addMuxTags) }
+                                    },
+                                    onAddAttachments = {
+                                        openFilePicker(
+                                            title = "Choose attachment files",
+                                            mode = PickerMode.Files,
+                                            systemLaunch = { runCatching { pickLabAttachments.launch(arrayOf("*/*")) } },
+                                        ) { viewModel.addMuxAttachments(it) }
+                                    },
+                                    onPickExtractFile = {
+                                        openFilePicker(
+                                            title = "Choose a file to extract from",
+                                            mode = PickerMode.File,
+                                            systemLaunch = { runCatching { pickExtract.launch(arrayOf("*/*")) } },
+                                        ) { uris -> uris.firstOrNull()?.let(viewModel::extractUri) }
+                                    },
                                     onChooseDestination = { chooseDestination() },
                                     onStartMux = { startWithDestinationCheck { viewModel.startMux() } },
                                     onStartExtract = { startWithDestinationCheck { viewModel.startExtract() } },
                                 )
                                 AppDestination.Inspect -> InspectRoute(
                                     viewModel = viewModel,
-                                    onPickFile = { runCatching { pickInspect.launch(arrayOf("*/*")) } },
+                                    onPickFile = {
+                                        openFilePicker(
+                                            title = "Choose a file to inspect",
+                                            mode = PickerMode.File,
+                                            systemLaunch = { runCatching { pickInspect.launch(arrayOf("*/*")) } },
+                                        ) { uris -> uris.firstOrNull()?.let(viewModel::inspectUri) }
+                                    },
                                 )
                                 AppDestination.Settings -> SettingsRoute(
                                     viewModel = viewModel,
@@ -389,6 +493,36 @@ private fun AppShell(viewModel: AppViewModel) {
                     JobManager.clearFinished()
                 },
                 onSaveLog = { text -> launchSaveLog(text) },
+            )
+        }
+
+        val request = pickerRequest
+        if (request != null) {
+            val roots = FileBrowser.roots(context)
+            FilePickerDialog(
+                title = request.title,
+                mode = request.mode,
+                hasAccess = storageAccess,
+                roots = roots,
+                onRequestAccess = { requestStorageAccess() },
+                onOpenSystemPicker = request.systemLaunch?.let { launch ->
+                    {
+                        pickerRequest = null
+                        launch()
+                    }
+                },
+                onPickFiles = { paths ->
+                    pickerRequest = null
+                    request.onFiles(paths.map { Uri.fromFile(File(it)) })
+                },
+                onPickFolder = { path ->
+                    pickerRequest = null
+                    request.onFolderPath?.invoke(path)
+                },
+                onDismiss = {
+                    pickerRequest = null
+                    pendingAfterDestination = null
+                },
             )
         }
 

@@ -169,7 +169,7 @@ MANIFEST="$STAGE/MANIFEST.txt"
     echo "Bundled native tools and libraries: separate programs, each under its own license (see NOTICE.md)"
     echo "App repository: https://github.com/AnantoArafin/mkvforge-android"
     echo
-    echo "Library source tarballs (GPL and LGPL libraries, including FFmpeg 7.1): upstream/libraries/, pinned in scripts/library-sources.txt"
+    echo "Library source tarballs (GPL and LGPL libraries, including FFmpeg 9.1): upstream/libraries/, pinned in scripts/library-sources.txt"
     echo "FFmpeg build flags: scripts/build-ffmpeg.sh (LGPL-2.1-or-later, no GPL parts, no video or audio encoders)"
     echo "Bundled core: MKVToolNix $CORE_VERSION"
     echo "Core upstream tag: $CORE_TAG"

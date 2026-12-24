@@ -22,6 +22,7 @@ import org.mkvforge.mobile.engine.CommandBuilder
 import org.mkvforge.mobile.engine.ToolEngine
 import org.mkvforge.mobile.log.AppLog
 import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 
 enum class JobKind(val label: String) {
@@ -279,10 +280,20 @@ object JobManager {
 
             // ---- Save the produced files to the user's destination folder ----
             updateRunning(id, progress = 1f, detail = "Saving files…")
-            val dir = Uri.parse(request.outputTreeUri)
-            val tree = DocumentFile.fromTreeUri(appContext, dir)
-            if (tree == null || !tree.exists() || !tree.isDirectory || !tree.canWrite()) {
-                fail("The destination folder is not available. Choose the folder again, then retry.")
+            // A destination is either a folder path chosen in the built-in picker or a folder
+            // permission (content:// tree) chosen with the system folder picker.
+            val destination = request.outputTreeUri
+            val isTree = destination.startsWith("content://")
+            val tree: DocumentFile? = if (isTree) DocumentFile.fromTreeUri(appContext, Uri.parse(destination)) else null
+            val folder: File? = if (isTree) null else File(destination)
+            val destinationError = "The destination folder is not available. Choose the folder again, then retry."
+            if (isTree) {
+                if (tree == null || !tree.exists() || !tree.isDirectory || !tree.canWrite()) {
+                    fail(destinationError)
+                    return
+                }
+            } else if (folder == null || !folder.isDirectory || !folder.canWrite()) {
+                fail(destinationError)
                 return
             }
 
@@ -306,27 +317,42 @@ object JobManager {
             items.forEachIndexed { index, item ->
                 updateRunning(id, detail = "Saving ${item.name} (${index + 1}/${items.size})…")
                 val source = File(item.sourcePath)
-                val document = tree.createFile(item.mimeType, item.name)
-                    ?: throw IllegalStateException("Could not create ${item.name} in the destination folder.")
-                try {
-                    val output = appContext.contentResolver.openOutputStream(document.uri, "w")
-                        ?: throw IllegalStateException("Could not open ${item.name} for writing.")
-                    source.inputStream().buffered(256 * 1024).use { input ->
-                        output.use { sink -> input.copyTo(sink, 256 * 1024) }
+                if (tree != null) {
+                    val document = tree.createFile(item.mimeType, item.name)
+                        ?: throw IllegalStateException("Could not create ${item.name} in the destination folder.")
+                    try {
+                        val output = appContext.contentResolver.openOutputStream(document.uri, "w")
+                            ?: throw IllegalStateException("Could not open ${item.name} for writing.")
+                        source.inputStream().buffered(256 * 1024).use { input ->
+                            output.use { sink -> input.copyTo(sink, 256 * 1024) }
+                        }
+                    } catch (e: Exception) {
+                        runCatching { document.delete() }
+                        throw e
                     }
-                } catch (e: Exception) {
-                    runCatching { document.delete() }
-                    throw e
+                    saved += item.name
+                } else {
+                    val directory = folder ?: throw IllegalStateException(destinationError)
+                    val target = uniqueTarget(directory, item.name)
+                    try {
+                        source.inputStream().buffered(256 * 1024).use { input ->
+                            FileOutputStream(target).buffered(256 * 1024).use { sink -> input.copyTo(sink, 256 * 1024) }
+                        }
+                    } catch (e: Exception) {
+                        runCatching { target.delete() }
+                        throw e
+                    }
+                    saved += target.name
                 }
-                saved += item.name
             }
 
             cleanup(tempDir)
             AppLog.log("Job", "Saved ${saved.size} file(s): ${saved.joinToString()}")
             val missing = if (request.copyPlan.isNotEmpty()) request.copyPlan.size - items.size else 0
             val elapsed = System.currentTimeMillis() - started
+            val destinationName = tree?.name ?: folder?.name ?: "the destination folder"
             val message = buildString {
-                append("Saved ${saved.size} ${if (saved.size == 1) "file" else "files"} to ${tree.name ?: "the destination folder"}.")
+                append("Saved ${saved.size} ${if (saved.size == 1) "file" else "files"} to $destinationName.")
                 if (missing > 0) append(" $missing requested item${if (missing == 1) " was" else "s were"} not present in the file.")
             }
             _status.value = JobStatus.Succeeded(id, request.kind, title, message, saved, elapsed, fullLog())
@@ -345,6 +371,21 @@ object JobManager {
 
     private fun cleanup(dir: File) {
         runCatching { dir.deleteRecursively() }
+    }
+
+    /** Returns a file in [dir] with [name], adding " (1)", " (2)" and so on when the name is taken. */
+    private fun uniqueTarget(dir: File, name: String): File {
+        var target = File(dir, name)
+        if (!target.exists()) return target
+        val base = name.substringBeforeLast('.', name)
+        val ext = name.substringAfterLast('.', "")
+        var counter = 1
+        while (target.exists()) {
+            val candidate = if (ext.isNotEmpty()) "$base ($counter).$ext" else "$base ($counter)"
+            target = File(dir, candidate)
+            counter++
+        }
+        return target
     }
 
     private val GUI_PROGRESS = Regex("#GUI#progress\\s+(\\d{1,3})%")

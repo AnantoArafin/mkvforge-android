@@ -64,7 +64,7 @@ Termux package index used: `https://packages.termux.dev/apt/termux-main/dists/st
 | Bundled file(s) | Termux package and `.deb` file | Version | License (SPDX) | Upstream source |
 | --- | --- | --- | --- | --- |
 | `libmkvmerge.so`, `libmkvinfo.so`, `libmkvextract.so`, `libmkvpropedit.so` | `mkvtoolnix_104.0_aarch64.deb` (termux-x11) | 104.0 | GPL-2.0 (see above) | <https://codeberg.org/mbunkus/mkvtoolnix> |
-| `libffmpeg.so` | built from source (see FFmpeg section below) | 7.1 | LGPL-2.1-or-later | <https://ffmpeg.org/> |
+| `libffmpeg.so` | built from source (see FFmpeg section below) | 9.1 | LGPL-2.1-or-later | <https://ffmpeg.org/> |
 | `libQt6Core.so` | `qt6-qtbase_6.12.1-1_aarch64.deb` | 6.12.1-1 | LGPL-3.0-only (used under LGPL-3.0) | <https://code.qt.io/cgit/qt/qtbase.git> |
 | `libebml.so` | `libebml_1.4.7_aarch64.deb` | 1.4.7 | LGPL-2.1-only | <https://github.com/Matroska-Org/libebml> |
 | `libmatroska.so` | `libmatroska_1.7.2_aarch64.deb` | 1.7.2 | LGPL-2.1-only | <https://github.com/Matroska-Org/libmatroska> |
@@ -145,10 +145,10 @@ The app is distributed on the same GitHub repository that holds this source and 
 
 ## Bundled FFmpeg command line tool
 
-The bundled `libffmpeg.so` is FFmpeg version 7.1 for aarch64, built from the official FFmpeg source as a position-independent executable. It links against the Android system libraries `libc.so` and `libm.so`, so it can start on Android 9 and newer:
+The bundled `libffmpeg.so` is FFmpeg version 9.1 for aarch64, built from the official FFmpeg source as a position-independent executable. It links against the Android system libraries `libc.so` and `libm.so`, so it can start on Android 9 and newer:
 
-- Source: <https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz>
-- SHA-256 of that source file: `40973d44970dbc83ef302b0609f2e74982be2d85916dd2ee7472d30678a7abe6`
+- Source: <https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz>
+- SHA-256 of that source file: `1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433`
 - License: LGPL-2.1-or-later. The build has no GPL or nonfree parts and no video or audio encoders. It only copies streams between containers and converts text subtitles. The build flags are in `scripts/build-ffmpeg.sh`.
 - License text: [`LICENSES/LGPL-2.1.txt`](LICENSES/LGPL-2.1.txt).
 

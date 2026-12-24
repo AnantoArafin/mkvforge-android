@@ -30,8 +30,8 @@ android {
         applicationId = "org.mkvforge.mobile"
         minSdk = 28
         targetSdk = 36
-        versionCode = 20
-        versionName = "2.1.3"
+        versionCode = 21
+        versionName = "2.1.4"
 
         ndk {
             abiFilters += "arm64-v8a"

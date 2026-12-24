@@ -20,7 +20,7 @@ object CoreUpdateChecker {
     const val BUNDLED_CORE_VERSION = "104.0"
 
     /** FFmpeg version of the bundled ffmpeg binary. */
-    const val BUNDLED_FFMPEG_VERSION = "7.1"
+    const val BUNDLED_FFMPEG_VERSION = "9.1"
 
     const val TAGS_API = "https://codeberg.org/api/v1/repos/mbunkus/mkvtoolnix/tags?limit=20"
     const val RELEASES_PAGE = "https://codeberg.org/mbunkus/mkvtoolnix/releases"

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.mkvforge.mobile.BuildConfig
 import org.mkvforge.mobile.data.AppPreferences
+import org.mkvforge.mobile.data.FileBrowser
 import org.mkvforge.mobile.data.FileStager
 import org.mkvforge.mobile.engine.CommandBuilder
 import org.mkvforge.mobile.engine.EngineStatus
@@ -553,6 +554,24 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val label = runCatching { DocumentFile.fromTreeUri(getApplication(), uri)?.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Selected folder"
         prefs.setDestination(uri.toString(), label)
         _destinationUri.value = uri.toString()
+        _destinationLabel.value = label
+        notify("Output folder: $label")
+    }
+
+    /** Sets the output folder from the built-in file picker. [path] is a real folder path. */
+    fun onDestinationPathPicked(path: String) {
+        val dir = File(path)
+        if (!dir.isDirectory) {
+            notify("That folder is not available.")
+            return
+        }
+        if (!dir.canWrite()) {
+            notify("That folder is read-only. Choose another folder.")
+            return
+        }
+        val label = FileBrowser.folderLabel(path, FileBrowser.roots(getApplication()))
+        prefs.setDestination(path, label)
+        _destinationUri.value = path
         _destinationLabel.value = label
         notify("Output folder: $label")
     }

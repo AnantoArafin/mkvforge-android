@@ -34,6 +34,10 @@ class FileStager(private val context: Context) {
 
     /** Reads the display name and size in one query instead of two. */
     fun queryMeta(uri: Uri): FileMeta {
+        if (uri.scheme == "file") {
+            val file = File(uri.path ?: "")
+            return FileMeta(file.name.ifBlank { "file" }, if (file.isFile) file.length() else null)
+        }
         var name: String? = null
         var size: Long? = null
         runCatching {
@@ -73,7 +77,13 @@ class FileStager(private val context: Context) {
         val id = UUID.randomUUID().toString().take(8)
         val target = File(stagingDir, "${id}_$displayName")
         val part = File(stagingDir, "${id}_$displayName.part")
-        val input = resolver.openInputStream(uri) ?: throw IllegalStateException("Cannot open the selected file.")
+        val input = if (uri.scheme == "file") {
+            val file = File(uri.path ?: "")
+            if (!file.isFile) throw IllegalStateException("Cannot open the selected file.")
+            file.inputStream()
+        } else {
+            resolver.openInputStream(uri) ?: throw IllegalStateException("Cannot open the selected file.")
+        }
         var copied = 0L
         try {
             input.use { source ->

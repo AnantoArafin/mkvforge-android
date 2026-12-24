@@ -21,10 +21,10 @@ Gradle 8.13, Android Gradle Plugin 8.13.2, Kotlin 2.2.21, Compose BOM 2025.12.01
 
 ## FFmpeg rebuild
 
-The prebuilt FFmpeg binary is committed in `app/src/main/jniLibs/arm64-v8a/libffmpeg.so`. To rebuild it, use the Android NDK r27 and the FFmpeg 7.1 source:
+The prebuilt FFmpeg binary is committed in `app/src/main/jniLibs/arm64-v8a/libffmpeg.so`. To rebuild it, use the Android NDK r27 and the FFmpeg 9.1 source:
 
 ```bash
-scripts/build-ffmpeg.sh /path/to/ffmpeg-7.1 /path/to/android-ndk-r27 \
+scripts/build-ffmpeg.sh /path/to/ffmpeg-9.1 /path/to/android-ndk-r27 \
     app/src/main/jniLibs/arm64-v8a/libffmpeg.so
 ```
 

@@ -159,9 +159,9 @@ def main() -> int:
     # FFmpeg comes from ffmpeg.org, not Termux, so it is pinned here by hand.
     # Keep it in step with scripts/build-ffmpeg.sh and NOTICE.md.
     lines.append(
-        "ffmpeg\thttps://ffmpeg.org/releases/ffmpeg-7.1.tar.xz\t"
-        "40973d44970dbc83ef302b0609f2e74982be2d85916dd2ee7472d30678a7abe6\t"
-        "ffmpeg-7.1.tar.xz"
+        "ffmpeg\thttps://ffmpeg.org/releases/ffmpeg-9.1.tar.xz\t"
+        "1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433\t"
+        "ffmpeg-9.1.tar.xz"
     )
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {OUT}", file=sys.stderr)

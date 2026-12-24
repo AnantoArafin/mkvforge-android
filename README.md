@@ -71,4 +71,4 @@ MKV Forge is free software under GPL-2.0-or-later. See [NOTICE.md](NOTICE.md) fo
 
 ## Credits
 
-MKV Forge is an independent app. It runs the MKVToolNix command line tools and is not affiliated with or endorsed by the MKVToolNix project. It runs the `mkvmerge`, `mkvinfo`, `mkvextract` and `mkvpropedit` tools from [MKVToolNix](https://mkvtoolnix.download/) by Moritz Bunkus and contributors. The native builds come from [Termux](https://github.com/termux/termux-packages). Container conversion uses [FFmpeg](https://ffmpeg.org/) 7.1 (LGPL-2.1-or-later). Thanks to every upstream author listed in [NOTICE.md](NOTICE.md).
+MKV Forge is an independent app. It runs the MKVToolNix command line tools and is not affiliated with or endorsed by the MKVToolNix project. It runs the `mkvmerge`, `mkvinfo`, `mkvextract` and `mkvpropedit` tools from [MKVToolNix](https://mkvtoolnix.download/) by Moritz Bunkus and contributors. The native builds come from [Termux](https://github.com/termux/termux-packages). Container conversion uses [FFmpeg](https://ffmpeg.org/) 9.1 (LGPL-2.1-or-later). Thanks to every upstream author listed in [NOTICE.md](NOTICE.md).
