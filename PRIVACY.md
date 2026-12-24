@@ -16,7 +16,7 @@ Nothing is uploaded.
 The app holds the `INTERNET` permission for three things only:
 
 1. The app update checker reads the latest release of MKV Forge from the GitHub API. When you tap the update button, the app downloads the release APK from GitHub into its private cache folder and opens the Android installer. You can turn the check off in **Settings → Updates**. It sends no data about you or your files.
-2. In **Developer mode**, the core update check reads the public tag list of the MKVToolNix project from the Codeberg API and the FFmpeg release list from ffmpeg.org. It sends no data about you or your files.
+2. In **Developer mode**, the core update check reads the public tag list of the MKVToolNix project from the Codeberg API, the FFmpeg release list from ffmpeg.org, and the public MediaInfoLib tag list from the GitHub API. It sends no data about you or your files.
 3. **Report issue** and the release page buttons open a GitHub web page in your browser.
 
 ## Permissions

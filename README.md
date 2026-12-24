@@ -11,17 +11,19 @@ Create, inspect, extract and edit Matroska files on Android.
 
 ## Features
 
-- **Home**: engine check, quick actions and recent files.
-- **Lab**: mux, edit and extract in one workspace.
-- **Inspect**: track, chapter and element-tree view.
-- **Settings**: appearance, storage, notifications, updates, engine and about.
+- **Home**: engine, MediaInfo and output folder status, quick actions, a daily tip and recent files.
+- **Lab**: mux, edit, output and extract in one workspace, with tabs for Tracks, Metadata, Chapters & extras, Output and Extract.
+- **Inspect**: MediaInfo sections (General, Video, Audio, Text, Menu), track details and the element tree.
+- **Settings**: appearance, storage use, notifications, updates, engine and about.
+- **Storage view**: see how much space staged files, cache and app data use, and clear them.
 - **FFmpeg conversion**: import non-Matroska files and export to other containers without re-encoding.
-- **Result window**: shows outcome, time and full log.
+- **Result window**: shows the outcome, time and full log, with options to copy or save the log.
 
 ## Screenshots
 
 ![Home screen](docs/images/home.png)
 ![Lab workspace](docs/images/lab.png)
+![Lab track list](docs/images/lab-tracks.png)
 ![Inspect view](docs/images/inspect.png)
 ![Settings screen](docs/images/settings.png)
 
@@ -71,4 +73,4 @@ MKV Forge is free software under GPL-2.0-or-later. See [NOTICE.md](NOTICE.md) fo
 
 ## Credits
 
-MKV Forge is an independent app. It runs the MKVToolNix command line tools and is not affiliated with or endorsed by the MKVToolNix project. It runs the `mkvmerge`, `mkvinfo`, `mkvextract` and `mkvpropedit` tools from [MKVToolNix](https://mkvtoolnix.download/) by Moritz Bunkus and contributors. The native builds come from [Termux](https://github.com/termux/termux-packages). Container conversion uses [FFmpeg](https://ffmpeg.org/) 9.1 (LGPL-2.1-or-later). Thanks to every upstream author listed in [NOTICE.md](NOTICE.md).
+MKV Forge is an independent app. It runs the MKVToolNix command line tools and is not affiliated with or endorsed by the MKVToolNix project. It runs the `mkvmerge`, `mkvinfo`, `mkvextract` and `mkvpropedit` tools from [MKVToolNix](https://mkvtoolnix.download/) by Moritz Bunkus and contributors. The native builds come from [Termux](https://github.com/termux/termux-packages). Container conversion uses [FFmpeg](https://ffmpeg.org/) 9.1 (LGPL-2.1-or-later). Inspect uses [MediaInfo](https://mediaarea.net/en/MediaInfo) (MediaInfoLib and ZenLib, BSD-2-Clause). Thanks to every upstream author listed in [NOTICE.md](NOTICE.md).

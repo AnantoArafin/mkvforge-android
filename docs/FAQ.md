@@ -4,9 +4,9 @@
 
 The bundled MKVToolNix and FFmpeg binaries are built for arm64-v8a. Older or 32-bit devices are not supported.
 
-## Why are there two update checks?
+## Why are there several update checks?
 
-One checks for a new app release on GitHub. The other (Developer mode) checks for a newer MKVToolNix core library on Codeberg. They are separate because the app and the tools update on different schedules.
+One checks for a new app release on GitHub. The Developer mode check looks for newer MKVToolNix core libraries on Codeberg, newer FFmpeg releases on ffmpeg.org, and newer MediaInfoLib tags on GitHub. They are separate because the app and the tools update on different schedules.
 
 ## Does it re-encode video or audio?
 
