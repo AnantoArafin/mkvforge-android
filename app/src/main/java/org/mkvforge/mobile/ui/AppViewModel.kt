@@ -48,7 +48,9 @@ import org.mkvforge.mobile.model.TrackRef
 import org.mkvforge.mobile.model.buildChaptersXml
 import org.mkvforge.mobile.model.buildTrackDrafts
 import org.mkvforge.mobile.model.sanitizeFileName
+import org.mkvforge.mobile.updates.AppRelease
 import org.mkvforge.mobile.updates.AppUpdateChecker
+import org.mkvforge.mobile.updates.AppUpdateInstaller
 import org.mkvforge.mobile.updates.CoreUpdateChecker
 import org.mkvforge.mobile.updates.CoreUpdateNotifier
 import java.io.File
@@ -127,8 +129,15 @@ data class AppUpdateUiState(
     val checked: Boolean = false,
     val latestVersion: String? = null,
     val releaseUrl: String? = null,
+    val apkUrl: String? = null,
     val updateAvailable: Boolean = false,
     val error: String? = null,
+    val installAllowed: Boolean = true,
+    val downloading: Boolean = false,
+    val downloadProgress: Int = -1,
+    val downloadedVersion: String? = null,
+    val installError: String? = null,
+    val awaitingInstallPermission: Boolean = false,
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -208,11 +217,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _appUpdate = MutableStateFlow(AppUpdateUiState())
     val appUpdate: StateFlow<AppUpdateUiState> = _appUpdate.asStateFlow()
     private var appUpdateJob: Job? = null
+    private var appDownloadJob: Job? = null
+    private var latestAppRelease: AppRelease? = null
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages = _messages.asSharedFlow()
 
     init {
+        _appUpdate.value = AppUpdateUiState(installAllowed = AppUpdateInstaller.hasInstallPermission(application))
         viewModelScope.launch(Dispatchers.IO) {
             _engine.value = ToolEngine.probe()
         }
@@ -360,34 +372,159 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun checkAppUpdates(manual: Boolean = true) {
         if (_appUpdate.value.checking) return
-        _appUpdate.update { it.copy(checking = true, error = null) }
+        _appUpdate.update { it.copy(checking = true, error = null, installError = null) }
         appUpdateJob?.cancel()
         appUpdateJob = viewModelScope.launch(Dispatchers.IO) {
+            val app = getApplication<Application>()
             val current = BuildConfig.VERSION_NAME
             val result = runCatching { AppUpdateChecker.fetchLatest() }
             val release = result.getOrNull()
             if (release == null) {
                 val message = result.exceptionOrNull()?.message ?: "Could not check for app updates."
                 AppLog.log("Updates", "App update check failed: $message")
-                _appUpdate.value = AppUpdateUiState(checking = false, checked = true, error = message)
+                _appUpdate.update {
+                    it.copy(
+                        checking = false,
+                        checked = true,
+                        error = message,
+                        installAllowed = AppUpdateInstaller.hasInstallPermission(app),
+                    )
+                }
                 if (manual) notify("App update check failed: $message")
                 return@launch
             }
             val available = AppUpdateChecker.isNewer(release.version, current)
-            _appUpdate.value = AppUpdateUiState(
-                checking = false,
-                checked = true,
-                latestVersion = release.version,
-                releaseUrl = release.releaseUrl,
-                updateAvailable = available,
-            )
-            AppLog.log("Updates", "App update check: current=$current latest=${release.version} updateAvailable=$available")
+            latestAppRelease = release
+            val cached = if (available) AppUpdateInstaller.cachedApk(app, release.version, release.apkSize) else null
+            _appUpdate.update {
+                it.copy(
+                    checking = false,
+                    checked = true,
+                    latestVersion = release.version,
+                    releaseUrl = release.releaseUrl,
+                    apkUrl = release.apkUrl,
+                    updateAvailable = available,
+                    error = null,
+                    installAllowed = AppUpdateInstaller.hasInstallPermission(app),
+                    downloadedVersion = if (cached != null) release.version else null,
+                )
+            }
+            AppLog.log("Updates", "App update check: current=$current latest=${release.version} updateAvailable=$available apk=${release.apkUrl != null}")
             if (available && prefs.lastNotifiedAppVersion != release.version) {
                 prefs.lastNotifiedAppVersion = release.version
                 notify("New app version available: v${release.version}.")
             } else if (manual) {
                 notify(if (available) "New app version available: v${release.version}." else "MKV Forge is up to date (v$current).")
             }
+        }
+    }
+
+    /** Called when the app comes back to the front, for example from the install permission page. */
+    fun onAppResumed() {
+        val allowed = AppUpdateInstaller.hasInstallPermission(getApplication())
+        _appUpdate.update { it.copy(installAllowed = allowed) }
+        if (allowed && _appUpdate.value.awaitingInstallPermission) {
+            _appUpdate.update { it.copy(awaitingInstallPermission = false) }
+            startAppUpdate()
+        }
+    }
+
+    /** Downloads the update APK, then opens the Android installer. Uses the cached APK when present. */
+    fun startAppUpdate() {
+        val app = getApplication<Application>()
+        val state = _appUpdate.value
+        if (state.downloading) return
+        val release = latestAppRelease
+        if (release == null || !state.updateAvailable || state.latestVersion == null) {
+            notify("Check for updates first.")
+            return
+        }
+        if (!AppUpdateInstaller.hasInstallPermission(app)) {
+            val opened = AppUpdateInstaller.openInstallPermission(app)
+            _appUpdate.update {
+                it.copy(
+                    installAllowed = false,
+                    awaitingInstallPermission = opened,
+                    installError = if (opened) null else "Open Android Settings > Apps > MKV Forge > Install unknown apps and turn it on.",
+                )
+            }
+            if (!opened) notify("Could not open the install permission screen.")
+            return
+        }
+        if (state.downloadedVersion == release.version) {
+            val cached = AppUpdateInstaller.cachedApk(app, release.version, release.apkSize)
+            if (cached != null) {
+                installUpdate(release, cached)
+                return
+            }
+            // The cache was cleared. Download the file again.
+            _appUpdate.update { it.copy(downloadedVersion = null) }
+        }
+        if (release.apkUrl == null) {
+            notify("This release has no APK file. Open the release page.")
+            return
+        }
+        _appUpdate.update { it.copy(downloading = true, downloadProgress = -1, installError = null) }
+        appDownloadJob?.cancel()
+        appDownloadJob = viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                val file = AppUpdateInstaller.download(app, release) { percent ->
+                    _appUpdate.update { if (it.downloading) it.copy(downloadProgress = percent) else it }
+                }
+                runCatching { AppUpdateInstaller.verifyApk(app, file, release) }.onFailure {
+                    file.delete()
+                    throw it
+                }
+                file
+            }
+            val file = result.getOrNull()
+            if (file == null) {
+                val message = result.exceptionOrNull()?.message ?: "Could not download the update."
+                AppLog.log("Updates", "App update download failed: $message")
+                _appUpdate.update {
+                    it.copy(downloading = false, downloadProgress = -1, installError = "Download failed. $message")
+                }
+                notify("Update download failed: $message")
+                return@launch
+            }
+            _appUpdate.update {
+                it.copy(downloading = false, downloadProgress = 100, downloadedVersion = release.version, installError = null)
+            }
+            AppLog.log("Updates", "App update downloaded: ${file.absolutePath} (${file.length()} bytes)")
+            notify("Update v${release.version} downloaded. Opening the installer…")
+            installUpdate(release, file)
+        }
+    }
+
+    private fun installUpdate(release: AppRelease, apk: File?) {
+        val app = getApplication<Application>()
+        val file = apk ?: AppUpdateInstaller.cachedApk(app, release.version, release.apkSize)
+        if (file == null) {
+            _appUpdate.update {
+                it.copy(downloadedVersion = null, installError = "The saved update file is missing. Download it again.")
+            }
+            return
+        }
+        val check = runCatching { AppUpdateInstaller.verifyApk(app, file, release) }
+        if (check.isFailure) {
+            file.delete()
+            _appUpdate.update {
+                it.copy(
+                    downloadedVersion = null,
+                    installError = "The saved update file is not valid. Download it again.",
+                )
+            }
+            return
+        }
+        val opened = runCatching { AppUpdateInstaller.install(app, file) }
+        opened.onSuccess {
+            AppLog.log("Updates", "Opened the installer for v${release.version}")
+            _appUpdate.update { it.copy(installError = null) }
+        }.onFailure { e ->
+            val message = e.message ?: "Could not open the installer."
+            AppLog.log("Updates", "Could not open the installer: $message")
+            _appUpdate.update { it.copy(installError = "Could not open the installer. $message") }
+            notify("Could not open the installer: $message")
         }
     }
 

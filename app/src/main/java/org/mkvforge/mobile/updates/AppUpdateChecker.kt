@@ -8,7 +8,14 @@ import java.io.BufferedReader
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class AppRelease(val version: String, val releaseUrl: String, val notes: String)
+data class AppRelease(
+    val version: String,
+    val releaseUrl: String,
+    val notes: String,
+    val apkUrl: String? = null,
+    val apkSize: Long? = null,
+    val apkSha256: String? = null,
+)
 
 /** Checks the GitHub releases of MKV Forge for a newer app version. */
 object AppUpdateChecker {
@@ -16,6 +23,8 @@ object AppUpdateChecker {
     const val LATEST_API = "https://api.github.com/repos/AnantoArafin/mkvforge-android/releases/latest"
     const val RELEASES_PAGE = "https://github.com/AnantoArafin/mkvforge-android/releases/latest"
     const val RELEASE_TAG_PAGE = "https://github.com/AnantoArafin/mkvforge-android/releases/tag/"
+    const val DOWNLOAD_PAGE = "https://github.com/AnantoArafin/mkvforge-android/releases/download/"
+    private const val APK_PREFIX = "MKVForge-arm64-v8a-"
     const val ISSUES_PAGE = "https://github.com/AnantoArafin/mkvforge-android/issues"
     const val SOURCE_PAGE = "https://github.com/AnantoArafin/mkvforge-android"
 
@@ -45,7 +54,34 @@ object AppUpdateChecker {
         val tag = root.optString("tag_name").trim()
         val version = parseVersion(tag)?.joinToString(".") ?: return null
         val url = root.optString("html_url").takeIf { it.startsWith("https://") } ?: RELEASES_PAGE
-        return AppRelease(version, url, root.optString("body").take(600))
+        val asset = parseApkAsset(root)
+        val digest = asset?.optString("digest").orEmpty()
+        val sha256 = digest.removePrefix("sha256:").lowercase()
+            .takeIf { it.length == 64 && it.all { c -> c in '0'..'9' || c in 'a'..'f' } }
+        return AppRelease(
+            version = version,
+            releaseUrl = url,
+            notes = root.optString("body").take(600),
+            apkUrl = asset?.optString("browser_download_url")?.takeIf { it.startsWith("https://") },
+            apkSize = asset?.optLong("size")?.takeIf { it > 0 },
+            apkSha256 = sha256,
+        )
+    }
+
+    /** Finds the session APK in the release assets. */
+    private fun parseApkAsset(root: JSONObject): JSONObject? {
+        val assets = root.optJSONArray("assets") ?: return null
+        var fallback: JSONObject? = null
+        for (index in 0 until assets.length()) {
+            val asset = assets.optJSONObject(index) ?: continue
+            val name = asset.optString("name")
+            if (!name.endsWith(".apk", ignoreCase = true)) continue
+            val url = asset.optString("browser_download_url")
+            if (!url.startsWith("https://")) continue
+            if (name.startsWith(APK_PREFIX, ignoreCase = true)) return asset
+            if (fallback == null) fallback = asset
+        }
+        return fallback
     }
 
     /** Reads the release tag from the Location header of the /releases/latest redirect. */
@@ -102,7 +138,12 @@ object AppUpdateChecker {
             if (code !in 300..399) return null
             val tag = parseRedirectTag(connection.getHeaderField("Location")) ?: return null
             val version = parseVersion(tag)?.joinToString(".") ?: return null
-            return AppRelease(version, RELEASE_TAG_PAGE + tag, "")
+            return AppRelease(
+                version = version,
+                releaseUrl = RELEASE_TAG_PAGE + tag,
+                notes = "",
+                apkUrl = DOWNLOAD_PAGE + tag + "/" + APK_PREFIX + tag + ".apk",
+            )
         } finally {
             connection.disconnect()
         }

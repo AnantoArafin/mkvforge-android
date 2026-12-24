@@ -180,6 +180,7 @@ private fun AppShell(viewModel: AppViewModel) {
                 notificationsGranted = hasNotificationPermission(context)
                 batteryOptimized = isBatteryOptimized(context)
                 storageAccess = FileBrowser.hasStorageAccess(context)
+                viewModel.onAppResumed()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -716,6 +717,7 @@ private fun SettingsRoute(
         onOpenNotificationSettings = onOpenNotificationSettings,
         onDisableBatteryOptimization = onDisableBatteryOptimization,
         onCheckAppUpdates = { viewModel.checkAppUpdates(manual = true) },
+        onStartAppUpdate = viewModel::startAppUpdate,
         onSetAutoCheckAppUpdates = viewModel::setAutoCheckAppUpdates,
         onRefreshEngine = viewModel::refreshEngine,
         onRunStressTest = viewModel::runStressTest,

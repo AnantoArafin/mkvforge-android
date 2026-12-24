@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.1.5 — Built-in app updater
+
+### Added
+- **Built-in app updater.** When a new version is found in **Settings → Updates**, the **Update to vX.Y.Z** button downloads the release APK in the app and opens the Android installer. A progress bar shows the download.
+- **Permission first.** If "Install unknown apps" is off, the app opens the Android setting for it. When you come back with the switch on, the download starts by itself.
+- **Saved update file.** The downloaded APK stays in the app cache folder. If the install is cancelled or the app restarts, the button becomes **Install vX.Y.Z** and the app does not download the file again. Old update files are removed, and the cached file is deleted after a successful install or when the cache is cleared.
+- **Update file checks.** Before the installer opens, the app checks the file size and the SHA-256 checksum from GitHub. It also checks that the file is MKV Forge and has the release version. The **Open the release page** button stays as a fallback.
+
+### Privacy
+- **PRIVACY.md and NOTICE.md** now list the update APK download and the "Install unknown apps" permission.
+
 ## v2.1.4 — Built-in file picker and FFmpeg 9.1
 
 ### Added

@@ -53,6 +53,7 @@ import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -154,6 +155,7 @@ fun SettingsScreen(
     onOpenNotificationSettings: () -> Unit,
     onDisableBatteryOptimization: () -> Unit,
     onCheckAppUpdates: () -> Unit,
+    onStartAppUpdate: () -> Unit,
     onSetAutoCheckAppUpdates: (Boolean) -> Unit,
     onRefreshEngine: () -> Unit,
     onRunStressTest: () -> Unit,
@@ -222,6 +224,7 @@ fun SettingsScreen(
                             onOpenNotificationSettings = onOpenNotificationSettings,
                             onDisableBatteryOptimization = onDisableBatteryOptimization,
                             onCheckAppUpdates = onCheckAppUpdates,
+                            onStartAppUpdate = onStartAppUpdate,
                             onSetAutoCheckAppUpdates = onSetAutoCheckAppUpdates,
                             onRefreshEngine = onRefreshEngine,
                             onRunStressTest = onRunStressTest,
@@ -313,6 +316,7 @@ private fun SettingsSectionContent(
     onOpenNotificationSettings: () -> Unit,
     onDisableBatteryOptimization: () -> Unit,
     onCheckAppUpdates: () -> Unit,
+    onStartAppUpdate: () -> Unit,
     onSetAutoCheckAppUpdates: (Boolean) -> Unit,
     onRefreshEngine: () -> Unit,
     onRunStressTest: () -> Unit,
@@ -355,6 +359,7 @@ private fun SettingsSectionContent(
             appUpdate = appUpdate,
             autoCheckAppUpdates = autoCheckAppUpdates,
             onCheckAppUpdates = onCheckAppUpdates,
+            onStartAppUpdate = onStartAppUpdate,
             onSetAutoCheckAppUpdates = onSetAutoCheckAppUpdates,
         )
         4 -> EngineTab(
@@ -627,12 +632,13 @@ private fun UpdatesTab(
     appUpdate: AppUpdateUiState,
     autoCheckAppUpdates: Boolean,
     onCheckAppUpdates: () -> Unit,
+    onStartAppUpdate: () -> Unit,
     onSetAutoCheckAppUpdates: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
     WorkbenchCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionHeader(title = "App updates", subtitle = "Reads the latest release from GitHub")
+            SectionHeader(title = "App updates", subtitle = "Download and install the update inside the app")
             Text(
                 "Installed version: ${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})",
                 style = MaterialTheme.typography.bodyMedium,
@@ -641,6 +647,11 @@ private fun UpdatesTab(
             val status = when {
                 appUpdate.checking -> "Checking the latest version…"
                 appUpdate.error != null -> "Check failed: ${appUpdate.error}"
+                appUpdate.downloading -> if (appUpdate.downloadProgress in 0..100) {
+                    "Downloading v${appUpdate.latestVersion}… ${appUpdate.downloadProgress}%"
+                } else {
+                    "Downloading v${appUpdate.latestVersion}…"
+                }
                 appUpdate.latestVersion != null && appUpdate.updateAvailable -> "New version available: v${appUpdate.latestVersion}"
                 appUpdate.latestVersion != null -> "You have the latest version."
                 else -> "Not checked yet."
@@ -649,19 +660,57 @@ private fun UpdatesTab(
                 status,
                 style = MaterialTheme.typography.bodySmall,
                 color = when {
-                    appUpdate.error != null -> Tangerine
+                    appUpdate.error != null || appUpdate.installError != null -> Tangerine
                     appUpdate.updateAvailable -> MaterialTheme.colorScheme.primary
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
-            if (appUpdate.updateAvailable && appUpdate.latestVersion != null) {
-                FilledTonalButton(
+            if (appUpdate.downloading) {
+                if (appUpdate.downloadProgress in 0..100) {
+                    LinearProgressIndicator(
+                        progress = { appUpdate.downloadProgress / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
+            if (appUpdate.updateAvailable && appUpdate.latestVersion != null && !appUpdate.downloading) {
+                val cached = appUpdate.downloadedVersion == appUpdate.latestVersion
+                if (cached || appUpdate.apkUrl != null) {
+                    FilledTonalButton(
+                        onClick = onStartAppUpdate,
+                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (cached) "Install v${appUpdate.latestVersion}" else "Update to v${appUpdate.latestVersion}")
+                    }
+                }
+                if (cached) {
+                    Text(
+                        "The update file is saved on the phone. Install it now, or later without downloading it again.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else if (!appUpdate.installAllowed || appUpdate.awaitingInstallPermission) {
+                    Text(
+                        "Android needs your permission one time to install this update. Turn on \"Allow from this source\" on the Settings screen, then come back.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                appUpdate.installError?.let { message ->
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Tangerine,
+                    )
+                }
+                TextButton(
                     onClick = { openExternalUrl(context, appUpdate.releaseUrl ?: AppUpdateChecker.RELEASES_PAGE) },
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
-                    shape = RoundedCornerShape(16.dp),
                 ) {
-                    Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
                     Text("Open the release page")
                 }
             }

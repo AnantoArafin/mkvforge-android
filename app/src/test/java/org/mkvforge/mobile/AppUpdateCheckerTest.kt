@@ -34,6 +34,39 @@ class AppUpdateCheckerTest {
     }
 
     @Test
+    fun findsTheApkAssetAndChecksum() {
+        val sha = "a".repeat(64)
+        val json = """
+        {
+          "tag_name": "v2.2.0",
+          "html_url": "https://github.com/AnantoArafin/mkvforge-android/releases/tag/v2.2.0",
+          "draft": false,
+          "prerelease": false,
+          "body": "Changes",
+          "assets": [
+            {"name": "MKVForge-source-v2.2.0.tar.gz", "browser_download_url": "https://github.com/AnantoArafin/mkvforge-android/releases/download/v2.2.0/MKVForge-source-v2.2.0.tar.gz", "size": 10, "digest": "sha256:bbbb"},
+            {"name": "MKVForge-arm64-v8a-v2.2.0.apk", "browser_download_url": "https://github.com/AnantoArafin/mkvforge-android/releases/download/v2.2.0/MKVForge-arm64-v8a-v2.2.0.apk", "size": 32136641, "digest": "sha256:$sha"}
+          ]
+        }
+        """.trimIndent()
+        val release = AppUpdateChecker.parseLatestRelease(json)
+        assertEquals("2.2.0", release?.version)
+        assertEquals(
+            "https://github.com/AnantoArafin/mkvforge-android/releases/download/v2.2.0/MKVForge-arm64-v8a-v2.2.0.apk",
+            release?.apkUrl,
+        )
+        assertEquals(32136641L, release?.apkSize)
+        assertEquals(sha, release?.apkSha256)
+    }
+
+    @Test
+    fun redirectFallbackBuildsTheApkUrl() {
+        val json = """{"tag_name":"v2.0.1","html_url":"https://github.com/AnantoArafin/mkvforge-android/releases/tag/v2.0.1","draft":false,"prerelease":false,"body":"Changes"}"""
+        val release = AppUpdateChecker.parseLatestRelease(json)
+        assertNull(release?.apkUrl)
+    }
+
+    @Test
     fun readsTagFromReleaseRedirect() {
         assertEquals(
             "v2.0.0",

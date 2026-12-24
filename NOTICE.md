@@ -172,7 +172,7 @@ MKV Forge has no analytics, no ads and no tracking. The app does not collect or 
 
 The app holds the `INTERNET` permission for these requests only:
 
-1. The app update checker reads the latest release of MKV Forge from the GitHub API (`https://api.github.com/repos/AnantoArafin/mkvforge-android/releases/latest`). You can turn it off in **Settings → Updates**. It sends no data about you or your files.
+1. The app update checker reads the latest release of MKV Forge from the GitHub API (`https://api.github.com/repos/AnantoArafin/mkvforge-android/releases/latest`). When you tap the update button, the app downloads the release APK from the GitHub release page into its private cache folder and opens the Android installer. This uses the `REQUEST_INSTALL_PACKAGES` permission ("Install unknown apps"). You can turn the check off in **Settings → Updates**. It sends no data about you or your files.
 2. In **Developer mode**, the core update check reads the public tag list of the MKVToolNix project from the Codeberg API (`https://codeberg.org/api/v1/repos/mbunkus/mkvtoolnix/tags`) and the FFmpeg release list from `https://ffmpeg.org/releases/`. It sends no data about you or your files.
 3. **Report issue** and the release page buttons open a GitHub web page in your browser.
 
