@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,6 +61,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -166,29 +166,31 @@ fun SettingsScreen(
     onSaveLogTxt: () -> Unit,
 ) {
     val bottomInset = LocalBottomDockInset.current
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 16.dp, bottom = bottomInset + 28.dp),
+    // A plain scroll column keeps section open/close swaps out of LazyColumn subcomposition,
+    // which could hit a Compose runtime crash when the big About tree closes.
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(top = 16.dp, bottom = bottomInset + 28.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        item {
-            Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)) {
-                ScreenHeader(title = "Settings", subtitle = "Theme, output, notifications, updates and engine.")
-                Spacer(Modifier.height(14.dp))
-            }
+        Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)) {
+            ScreenHeader(title = "Settings", subtitle = "Theme, output, notifications, updates and engine.")
+            Spacer(Modifier.height(14.dp))
         }
-        item {
-            Column(
-                modifier = Modifier.padding(horizontal = ScreenHorizontalPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SETTINGS_SECTIONS.forEachIndexed { index, section ->
-                    SettingsSectionHeader(
-                        section = section,
-                        expanded = tab == index,
-                        onClick = { onSetTab(if (tab == index) -1 else index) },
-                    )
-                    if (tab != index) return@forEachIndexed
+        Column(
+            modifier = Modifier.padding(horizontal = ScreenHorizontalPadding),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            SETTINGS_SECTIONS.forEachIndexed { index, section ->
+                SettingsSectionHeader(
+                    section = section,
+                    expanded = tab == index,
+                    onClick = { onSetTab(if (tab == index) -1 else index) },
+                )
+                if (tab != index) return@forEachIndexed
+                key(index) {
                     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         SettingsSectionContent(
                             index = index,

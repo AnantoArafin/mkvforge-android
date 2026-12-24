@@ -38,7 +38,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -47,6 +49,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Search
@@ -58,6 +61,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -74,9 +78,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -86,6 +93,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import org.mkvforge.mobile.job.JobManager
 import org.mkvforge.mobile.job.JobStatus
+import org.mkvforge.mobile.log.CrashLogger
 import org.mkvforge.mobile.model.ThemeMode
 import org.mkvforge.mobile.model.ThemePalette
 import org.mkvforge.mobile.ui.components.AppBackground
@@ -145,6 +153,7 @@ private fun AppShell(viewModel: AppViewModel) {
     // Start with only the About section open.
     var settingsTab by rememberSaveable { mutableIntStateOf(SETTINGS_ABOUT_INDEX) }
     var pendingLogText by remember { mutableStateOf("") }
+    var crashLog by remember { mutableStateOf(CrashLogger.pendingCrash(context)) }
 
     // Read permissions and battery state again every time the app comes back.
     var notificationsGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
@@ -382,6 +391,22 @@ private fun AppShell(viewModel: AppViewModel) {
                 onSaveLog = { text -> launchSaveLog(text) },
             )
         }
+
+        val lastCrash = crashLog
+        if (lastCrash != null) {
+            CrashDialog(
+                logText = lastCrash,
+                onCopy = {
+                    copyToClipboard(context, "MKV Forge crash log", lastCrash)
+                    viewModel.notify("Crash log copied.")
+                },
+                onSaveTxt = { launchSaveLog(lastCrash) },
+                onDismiss = {
+                    CrashLogger.clear(context)
+                    crashLog = null
+                },
+            )
+        }
     }
 }
 
@@ -585,6 +610,62 @@ private fun isBatteryOptimized(context: Context): Boolean {
 private fun copyToClipboard(context: Context, label: String, text: String) {
     val clipboard = context.getSystemService(ClipboardManager::class.java)
     clipboard?.setPrimaryClip(ClipData.newPlainText(label, text))
+}
+
+/** Popup shown at startup when the last run ended in a crash. */
+@Composable
+private fun CrashDialog(
+    logText: String,
+    onCopy: () -> Unit,
+    onSaveTxt: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth().heightIn(max = 580.dp),
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                Text(
+                    "The app crashed last time",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "This log shows what went wrong. Copy it or save it as a text file to report the problem.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    shape = MaterialTheme.shapes.medium,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = logText,
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(12.dp),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onCopy) { Text("Copy log") }
+                    TextButton(onClick = onSaveTxt) { Text("Save as TXT") }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onDismiss) { Text("Close") }
+                }
+            }
+        }
+    }
 }
 
 @Composable

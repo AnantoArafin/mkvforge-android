@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.1.3 — Crash popup and a Settings crash fix
+
+### Added
+- **Crash log popup.** When the app crashes, it saves the error details to a private file. On the next start, a popup opens with the crash log, the app version, the device and the Android version. Copy the log or save it as a TXT file to report the problem. The popup has **Copy log**, **Save as TXT** and **Close** buttons.
+
+### Fixed
+- **Settings crash after opening About.** Opening another section while About was open could close the app. Settings now uses a plain scroll layout, so switching sections no longer hits the crash.
+
 ## v2.1.2 — A working FFmpeg, FFmpeg update checks and a real drag
 
 ### Changed
