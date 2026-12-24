@@ -109,7 +109,7 @@ class LabTracksScreenshotTest {
                     onCancelJob = {},
                     onClearWorkspace = {},
                     onCopyCommand = {},
-                    onPickExtractFile = {},
+                    onSelectExtractSource = {},
                     onToggleExtractTrack = {},
                     onSetAllExtractTracks = {},
                     onToggleExtractTimestamps = {},

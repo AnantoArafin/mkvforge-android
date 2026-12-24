@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Label
@@ -57,6 +59,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -65,6 +68,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -100,6 +104,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.sp
 import org.mkvforge.mobile.engine.CommandBuilder
@@ -145,7 +150,10 @@ import org.mkvforge.mobile.ui.components.trackKindColors
 import org.mkvforge.mobile.ui.components.trackKindIcon
 import org.mkvforge.mobile.ui.theme.LocalLiteMode
 
-private val LAB_TABS = listOf("Tracks", "Metadata", "Chapters & extras", "Output", "Extract")
+private val LAB_TABS = listOf("Tracks", "Metadata", "Chapters & extras", "Extract")
+
+/** Index of the Extract tab in [LAB_TABS]. */
+private const val LAB_TAB_EXTRACT = 3
 
 @Composable
 fun LabScreen(
@@ -180,9 +188,10 @@ fun LabScreen(
     onStartMux: () -> Unit,
     onStartExtract: () -> Unit,
     onCancelJob: () -> Unit,
+    onShowLog: () -> Unit = {},
     onClearWorkspace: () -> Unit,
     onCopyCommand: () -> Unit,
-    onPickExtractFile: () -> Unit,
+    onSelectExtractSource: (String) -> Unit,
     onToggleExtractTrack: (Int) -> Unit,
     onSetAllExtractTracks: (Boolean) -> Unit,
     onToggleExtractTimestamps: (Int) -> Unit,
@@ -193,6 +202,8 @@ fun LabScreen(
     val draft = state.draft
     val destinationSet = !destinationUri.isNullOrBlank()
     val jobRunning = runningJob != null
+    var renameOutputOpen by remember { mutableStateOf(false) }
+    var outputSheetOpen by remember { mutableStateOf(false) }
     val bottomInset = LocalBottomDockInset.current
     val previewCommand = remember(draft, state.chapters, destinationLabel) {
         val base = CommandBuilder.previewMuxCommand(draft, if (destinationSet) destinationLabel else "Destination")
@@ -200,15 +211,16 @@ fun LabScreen(
             base + "\n" + CommandBuilder.previewFfmpegCommand(draft, if (destinationSet) destinationLabel else "Destination")
         } else base
     }
+    val onExtractTab = state.tab == LAB_TAB_EXTRACT
     val dockVisible = when {
         draft.sources.isEmpty() -> false
-        state.tab == 4 -> extract.info != null
+        onExtractTab -> extract.info != null
         else -> true
     }
     val dockTitle: String
     val dockSubtitle: String
     val dockLabel: String
-    if (state.tab == 4) {
+    if (onExtractTab) {
         dockTitle = "Extract"
         dockSubtitle = "${extractPlan.size} ${if (extractPlan.size == 1) "output file" else "output files"}"
         dockLabel = if (jobRunning) "Job running" else "Extract now"
@@ -220,7 +232,7 @@ fun LabScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding).padding(top = 16.dp)) {
+            Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding).padding(top = 20.dp)) {
                 ScreenHeader(
                     title = "Lab",
                     subtitle = if (draft.sources.isEmpty()) {
@@ -235,7 +247,7 @@ fun LabScreen(
                         }
                     },
                 )
-                if (draft.sources.isNotEmpty() || state.tab == 4) {
+                if (draft.sources.isNotEmpty() || onExtractTab) {
                     Spacer(Modifier.height(12.dp))
                     if (draft.sources.isNotEmpty()) {
                         LabSourcesCard(
@@ -252,7 +264,7 @@ fun LabScreen(
                 Spacer(Modifier.height(4.dp))
             }
 
-            if (draft.sources.isEmpty() && state.tab != 4) {
+            if (draft.sources.isEmpty() && !onExtractTab) {
                 LabImportLanding(
                     bottomInset = bottomInset,
                     onPickOne = onAddSingleSource,
@@ -270,6 +282,7 @@ fun LabScreen(
                     onSetAllLabTracks = onSetAllLabTracks,
                     onMoveTrack = onMoveTrack,
                     onCancelJob = onCancelJob,
+                    onShowLog = onShowLog,
                 )
                 1 -> LabMetadataTab(
                     draft = draft,
@@ -280,6 +293,7 @@ fun LabScreen(
                     onAddTags = onAddTags,
                     onRemoveTags = onRemoveTags,
                     onCancelJob = onCancelJob,
+                    onShowLog = onShowLog,
                 )
                 2 -> LabChaptersExtrasTab(
                     state = state,
@@ -295,22 +309,11 @@ fun LabScreen(
                     onRemoveChapter = onRemoveChapter,
                     onResetChapters = onResetChapters,
                     onCancelJob = onCancelJob,
-                )
-                3 -> LabOutputTab(
-                    draft = draft,
-                    engine = engine,
-                    previewCommand = previewCommand,
-                    destinationSet = destinationSet,
-                    destinationLabel = destinationLabel,
-                    runningJob = runningJob,
-                    bottomInset = bottomInset,
-                    onUpdateDraft = onUpdateDraft,
-                    onChooseDestination = onChooseDestination,
-                    onCopyCommand = onCopyCommand,
-                    onCancelJob = onCancelJob,
+                    onShowLog = onShowLog,
                 )
                 else -> LabExtractTab(
                     extract = extract,
+                    sources = draft.sources,
                     engine = engine,
                     plan = extractPlan,
                     previewCommand = extractPreview,
@@ -318,7 +321,7 @@ fun LabScreen(
                     destinationLabel = destinationLabel,
                     runningJob = runningJob,
                     bottomInset = bottomInset,
-                    onPickFile = onPickExtractFile,
+                    onSelectSource = onSelectExtractSource,
                     onToggleTrack = onToggleExtractTrack,
                     onSetAllTracks = onSetAllExtractTracks,
                     onToggleTimestamps = onToggleExtractTimestamps,
@@ -328,6 +331,7 @@ fun LabScreen(
                     onChooseDestination = onChooseDestination,
                     onCopyCommand = onCopyCommand,
                     onCancelJob = onCancelJob,
+                    onShowLog = onShowLog,
                 )
             }
         }
@@ -346,15 +350,40 @@ fun LabScreen(
                     modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = !onExtractTab, role = Role.Button) { outputSheetOpen = true }
+                            .padding(vertical = 2.dp),
+                    ) {
                         Text(dockTitle, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text(
-                            dockSubtitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                dockSubtitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (!onExtractTab) {
+                                Spacer(Modifier.width(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable(role = Role.Button) { renameOutputOpen = true }
+                                        .padding(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = "Rename output file",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                     Spacer(Modifier.width(8.dp))
                     PrimaryActionButton(
@@ -362,12 +391,139 @@ fun LabScreen(
                         icon = if (jobRunning) Icons.Rounded.Bolt else Icons.Rounded.PlayArrow,
                         onClick = {
                             if (!jobRunning) {
-                                if (state.tab == 4) onStartExtract() else onStartMux()
+                                if (onExtractTab) onStartExtract() else onStartMux()
                             }
                         },
                         enabled = !jobRunning,
                         height = 48.dp,
                     )
+                }
+            }
+        }
+
+        if (outputSheetOpen && !onExtractTab) {
+            OutputSheet(
+                draft = draft,
+                engine = engine,
+                previewCommand = previewCommand,
+                destinationSet = destinationSet,
+                destinationLabel = destinationLabel,
+                runningJob = runningJob,
+                onDismiss = { outputSheetOpen = false },
+                onUpdateDraft = onUpdateDraft,
+                onChooseDestination = onChooseDestination,
+                onCopyCommand = onCopyCommand,
+                onCancelJob = onCancelJob,
+                onShowLog = onShowLog,
+            )
+        }
+
+        if (renameOutputOpen && !onExtractTab) {
+            OutputRenameDialog(
+                currentName = draft.outputFileName,
+                onDismiss = { renameOutputOpen = false },
+                onApply = { name, extension ->
+                    val format = ExportFormat.fromExtension(extension)
+                    if (format != null) {
+                        val container = format.matroskaContainer
+                        onUpdateDraft { draftNow ->
+                            if (container != null) {
+                                draftNow.copy(
+                                    autoFormat = false,
+                                    format = container,
+                                    exportFormat = format,
+                                    outputName = "$name.$extension",
+                                )
+                            } else {
+                                draftNow.copy(
+                                    autoFormat = true,
+                                    exportFormat = format,
+                                    outputName = "$name.$extension",
+                                )
+                            }
+                        }
+                    }
+                    renameOutputOpen = false
+                },
+            )
+        }
+    }
+}
+
+/** Renames the output file and changes its extension (and with it the output format). */
+@Composable
+private fun OutputRenameDialog(
+    currentName: String,
+    onDismiss: () -> Unit,
+    onApply: (String, String) -> Unit,
+) {
+    val initialBase = currentName.substringBeforeLast('.', currentName).ifBlank { "output" }
+    val initialExtension = currentName.substringAfterLast('.', "mkv").ifBlank { "mkv" }
+    var name by remember { mutableStateOf(initialBase) }
+    var extension by remember { mutableStateOf(initialExtension) }
+    val cleanExtension = extension.trim().lowercase().removePrefix(".")
+    val format = ExportFormat.fromExtension(cleanExtension)
+    val cleanName = name.trim()
+    val supported = ExportFormat.entries.filter { it != ExportFormat.Auto }.joinToString(", ") { it.extension }
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    "Rename output",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    "Change the file name and the extension. The extension also picks the output format.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { value -> name = value },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("File name") },
+                    placeholder = { Text("My movie") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                )
+                OutlinedTextField(
+                    value = extension,
+                    onValueChange = { value ->
+                        extension = value.trim().lowercase().removePrefix(".")
+                            .filter { ch -> ch.isLetterOrDigit() }.take(5)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Extension") },
+                    prefix = { Text(".") },
+                    placeholder = { Text("mkv") },
+                    singleLine = true,
+                    isError = cleanExtension.isNotEmpty() && format == null,
+                    supportingText = {
+                        if (cleanExtension.isNotEmpty() && format == null) {
+                            Text("Use one of: $supported")
+                        } else {
+                            Text("Output: ${cleanName.ifBlank { "output" }}.${cleanExtension.ifBlank { "mkv" }} · ${format?.label ?: "Auto"}")
+                        }
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    FilledTonalButton(
+                        onClick = { onApply(cleanName, cleanExtension) },
+                        enabled = cleanName.isNotEmpty() && format != null,
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Text("Rename")
+                    }
                 }
             }
         }
@@ -379,7 +535,7 @@ fun LabScreen(
 // ---------------------------------------------------------------------------------------------
 
 @Composable
-private fun RunningBanner(job: JobStatus.Running, onCancel: () -> Unit) {
+private fun RunningBanner(job: JobStatus.Running, onCancel: () -> Unit, onShowLog: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -389,6 +545,7 @@ private fun RunningBanner(job: JobStatus.Running, onCancel: () -> Unit) {
                     Text("${job.kind.label} · ${job.title}", style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(job.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                TextButton(onClick = onShowLog) { Text("Log") }
                 TextButton(onClick = onCancel) { Text("Cancel") }
             }
             Spacer(Modifier.height(8.dp))
@@ -514,6 +671,7 @@ private fun LabTracksTab(
     onSetAllLabTracks: (Boolean) -> Unit,
     onMoveTrack: (Int, Int) -> Unit,
     onCancelJob: () -> Unit,
+    onShowLog: () -> Unit,
 ) {
     val draft = state.draft
     val rows = draft.orderedTracks
@@ -533,7 +691,7 @@ private fun LabTracksTab(
         if (engine.checked && !engine.ready) {
             item { Banner(engine.message ?: "The native engine is not ready.", isError = true) }
         }
-        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob) }
+        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob, onShowLog) }
 
         if (rows.isNotEmpty()) {
             item {
@@ -885,50 +1043,92 @@ private fun FlagBox(label: String, checked: Boolean, onChange: (Boolean) -> Unit
     }
 }
 
-/** One track editor in the Metadata tab: name and language. */
+/** One compact track row in the Metadata tab. Tap the row to edit its name and language. */
 @Composable
-private fun TrackMetadataEditor(
+private fun TrackMetadataRow(
     track: TrackDraft,
+    expanded: Boolean,
+    onToggle: () -> Unit,
     onChange: ((TrackDraft) -> TrackDraft) -> Unit,
 ) {
     var showLanguage by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f))
-            .padding(12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f)),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TrackKindBadge(track.type, size = 28.dp)
-            Spacer(Modifier.width(8.dp))
-            Text(track.codecName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text("ID ${track.trackId}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        OutlinedTextField(
-            value = track.name,
-            onValueChange = { value -> onChange { it.copy(name = value) } },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("Track name") },
-            placeholder = { Text(track.originalName.ifBlank { "No name" }) },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-        )
-        Surface(
-            onClick = { showLanguage = true },
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            modifier = Modifier.fillMaxWidth(),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onToggle)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Language", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(languageLabel(track.language.ifBlank { track.originalLanguage }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TrackKindBadge(track.type, size = 26.dp)
+            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    track.name.ifBlank { track.originalName.ifBlank { "No name" } },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (track.name.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "${track.codecName} · ID ${track.trackId}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+                Text(
+                    languageLabel(track.language.ifBlank { track.originalLanguage }),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+            }
+            Icon(
+                Icons.Rounded.ExpandMore,
+                contentDescription = if (expanded) "Hide track settings" else "Edit track settings",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 4.dp).size(18.dp).rotate(if (expanded) 180f else 0f),
+            )
+        }
+        AnimatedVisibility(visible = expanded) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = track.name,
+                    onValueChange = { value -> onChange { it.copy(name = value) } },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Track name") },
+                    placeholder = { Text(track.originalName.ifBlank { "No name" }) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                )
+                Surface(
+                    onClick = { showLanguage = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Language", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(languageLabel(track.language.ifBlank { track.originalLanguage }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-                Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }
@@ -1024,32 +1224,37 @@ private fun LabMetadataTab(
     onAddTags: () -> Unit,
     onRemoveTags: () -> Unit,
     onCancelJob: () -> Unit,
+    onShowLog: () -> Unit,
 ) {
+    var expandedKey by remember { mutableStateOf<String?>(null) }
+    var extraArgsOpen by rememberSaveable { mutableStateOf(false) }
+    val rows = draft.orderedTracks
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 10.dp, bottom = bottomInset + 104.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob) }
-        val grouped = draft.orderedTracks.groupBy { it.second.kind }
-        TrackKind.entries.forEach { kind ->
-            val entries = grouped[kind].orEmpty()
-            if (entries.isNotEmpty()) {
-                item {
-                    WorkbenchCard {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                TrackKindBadge(entries.first().second.type, size = 30.dp)
-                                Spacer(Modifier.width(8.dp))
-                                Text("${kind.label} tracks", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                                Text("${entries.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            entries.forEach { (source, track) ->
-                                TrackMetadataEditor(
-                                    track = track,
-                                    onChange = { transform -> onUpdateTrack(source.id, track.trackId, transform) },
-                                )
-                            }
+        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob, onShowLog) }
+        if (rows.isNotEmpty()) {
+            item {
+                WorkbenchCard {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)) {
+                            Text("Tracks", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                            Text(
+                                "${rows.size} ${if (rows.size == 1) "track" else "tracks"} · tap to edit",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        rows.forEach { (source, track) ->
+                            val key = "${source.id}:${track.trackId}"
+                            TrackMetadataRow(
+                                track = track,
+                                expanded = expandedKey == key,
+                                onToggle = { expandedKey = if (expandedKey == key) null else key },
+                                onChange = { transform -> onUpdateTrack(source.id, track.trackId, transform) },
+                            )
                         }
                     }
                 }
@@ -1057,7 +1262,7 @@ private fun LabMetadataTab(
         }
         item {
             WorkbenchCard {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionHeader(title = "Segment title", subtitle = "Shown as the file title in players. Leave empty to keep none.")
                     OutlinedTextField(
                         value = draft.title,
@@ -1078,10 +1283,10 @@ private fun LabMetadataTab(
         }
         item {
             WorkbenchCard {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Keep from source files", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     Text("Turn off to drop these items from the output.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     ToggleRow("Chapters", "Chapters stored inside each source file", Icons.Rounded.MenuBook, draft.keepSourceChapters) { value -> onUpdateDraft { it.copy(keepSourceChapters = value) } }
                     ToggleRow("Global tags", "Statistics and custom tags from each source", Icons.Rounded.Label, draft.keepSourceTags) { value -> onUpdateDraft { it.copy(keepSourceTags = value) } }
                     ToggleRow("Attachments", "Fonts and cover art stored in each source", Icons.Rounded.AttachFile, draft.keepSourceAttachments) { value -> onUpdateDraft { it.copy(keepSourceAttachments = value) } }
@@ -1103,23 +1308,49 @@ private fun LabMetadataTab(
         }
         item {
             WorkbenchCard {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Extra mkvmerge arguments", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                    Text(
-                        "Power-user escape hatch. Arguments are added to the global options; quotes keep spaces together.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = draft.extraArgs,
-                        onValueChange = { value -> onUpdateDraft { it.copy(extraArgs = value) } },
-                        modifier = Modifier.fillMaxWidth(),
-                        placeholder = { Text("--default-language eng --clusters-in-meta-seek") },
-                        minLines = 2,
-                        maxLines = 4,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
-                        shape = RoundedCornerShape(16.dp),
-                    )
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { extraArgsOpen = !extraArgsOpen }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Extra mkvmerge arguments", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text(
+                                if (extraArgsOpen) "Power-user options for the output." else "Power-user options · tap to edit",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            Icons.Rounded.ExpandMore,
+                            contentDescription = if (extraArgsOpen) "Hide extra arguments" else "Show extra arguments",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.rotate(if (extraArgsOpen) 180f else 0f),
+                        )
+                    }
+                    AnimatedVisibility(visible = extraArgsOpen) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                "Arguments are added to the global options; quotes keep spaces together.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            OutlinedTextField(
+                                value = draft.extraArgs,
+                                onValueChange = { value -> onUpdateDraft { it.copy(extraArgs = value) } },
+                                modifier = Modifier.fillMaxWidth(),
+                                placeholder = { Text("--default-language eng --clusters-in-meta-seek") },
+                                minLines = 2,
+                                maxLines = 4,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
+                                shape = RoundedCornerShape(16.dp),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -1145,6 +1376,7 @@ private fun LabChaptersExtrasTab(
     onRemoveChapter: (Int) -> Unit,
     onResetChapters: () -> Unit,
     onCancelJob: () -> Unit,
+    onShowLog: () -> Unit,
 ) {
     val draft = state.draft
     val chapters = state.chapters
@@ -1153,7 +1385,7 @@ private fun LabChaptersExtrasTab(
         contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 10.dp, bottom = bottomInset + 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob) }
+        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob, onShowLog) }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -1348,32 +1580,37 @@ private fun ChapterEditCard(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Output tab
+// Output sheet (opened from the bottom Output card)
 // ---------------------------------------------------------------------------------------------
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LabOutputTab(
+private fun OutputSheet(
     draft: MuxDraft,
     engine: EngineStatus,
     previewCommand: String,
     destinationSet: Boolean,
     destinationLabel: String,
     runningJob: JobStatus.Running?,
-    bottomInset: androidx.compose.ui.unit.Dp,
+    onDismiss: () -> Unit,
     onUpdateDraft: ((MuxDraft) -> MuxDraft) -> Unit,
     onChooseDestination: () -> Unit,
     onCopyCommand: () -> Unit,
     onCancelJob: () -> Unit,
+    onShowLog: () -> Unit,
 ) {
     val validation = remember(draft) { draft.validationError() }
     val finalFormat = draft.finalExportFormat
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 10.dp, bottom = bottomInset + 104.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob) }
-        item {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Output settings", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            if (runningJob != null) RunningBanner(runningJob, onCancelJob, onShowLog)
             WorkbenchCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Output name", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -1402,8 +1639,6 @@ private fun LabOutputTab(
                     )
                 }
             }
-        }
-        item {
             Surface(
                 shape = MaterialTheme.shapes.large,
                 color = if (validation == null) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer,
@@ -1433,8 +1668,6 @@ private fun LabOutputTab(
                     }
                 }
             }
-        }
-        item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionHeader(
                     title = "Output format",
@@ -1488,8 +1721,6 @@ private fun LabOutputTab(
                     Banner("FFmpeg is not available on this device. Choose a Matroska format instead.", isError = true)
                 }
             }
-        }
-        item {
             WorkbenchCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Split output", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -1551,8 +1782,6 @@ private fun LabOutputTab(
                     }
                 }
             }
-        }
-        item {
             CommandPreview(
                 command = previewCommand.ifBlank { "mkvmerge --output <file> …" },
                 onCopy = onCopyCommand,
@@ -1569,6 +1798,7 @@ private fun LabOutputTab(
 @Composable
 private fun LabExtractTab(
     extract: ExtractUiState,
+    sources: List<SourceDraft>,
     engine: EngineStatus,
     plan: List<CommandBuilder.ExtractOutput>,
     previewCommand: String,
@@ -1576,7 +1806,7 @@ private fun LabExtractTab(
     destinationLabel: String,
     runningJob: JobStatus.Running?,
     bottomInset: androidx.compose.ui.unit.Dp,
-    onPickFile: () -> Unit,
+    onSelectSource: (String) -> Unit,
     onToggleTrack: (Int) -> Unit,
     onSetAllTracks: (Boolean) -> Unit,
     onToggleTimestamps: (Int) -> Unit,
@@ -1586,20 +1816,33 @@ private fun LabExtractTab(
     onChooseDestination: () -> Unit,
     onCopyCommand: () -> Unit,
     onCancelJob: () -> Unit,
+    onShowLog: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = ScreenHorizontalPadding, end = ScreenHorizontalPadding, top = 10.dp, bottom = bottomInset + 104.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item {
-            FilledTonalButton(onClick = onPickFile, shape = RoundedCornerShape(18.dp), modifier = Modifier.height(46.dp)) {
-                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(19.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (extract.info == null) "Choose a file" else "Choose another file")
+        val readySources = sources.filter { it.isReady && it.info != null }
+        if (readySources.size > 1) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    readySources.forEach { source ->
+                        FilterChip(
+                            selected = source.id == (extract.sourceId ?: readySources.first().id),
+                            onClick = { onSelectSource(source.id) },
+                            label = { Text(source.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer, selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer),
+                        )
+                    }
+                }
             }
         }
-        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob) }
+        if (runningJob != null) item { RunningBanner(runningJob, onCancelJob, onShowLog) }
         when {
             extract.loading -> item {
                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp), contentAlignment = Alignment.Center) {
@@ -1619,8 +1862,12 @@ private fun LabExtractTab(
             extract.info == null -> item {
                 EmptyStateCard(
                     icon = Icons.Rounded.Storage,
-                    title = "Open a Matroska file to take it apart",
-                    body = "Pick an MKV, WebM, MKA, MKS or MK3D file, or choose a file on Tracks/Inspect first. Tracks, attachments, chapters and tags come out without quality loss.",
+                    title = if (sources.any { it.preparing }) "Preparing the Lab file" else "No Lab file to extract from",
+                    body = if (sources.any { it.preparing }) {
+                        "Wait until the file finishes loading. Extract then shows its tracks, attachments, chapters and tags."
+                    } else {
+                        "Extract uses the files loaded in Lab. Add a Matroska file on the Tracks tab. Tracks, attachments, chapters and tags come out without quality loss."
+                    },
                 )
             }
             else -> {

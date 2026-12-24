@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.1.6 — MediaInfo Inspect, temporary files and a compact Lab
+
+### Added
+- **Inspect with the full MediaInfo library.** Inspect now reads each file with MediaInfo, the library behind the MediaInfo app. The tabs follow the MediaInfo sections: **General**, **Video**, **Audio**, **Text** (subtitle tracks), **Menu** (chapters) and **Element tree**. Each section shows the same field names and value formats as MediaInfo, for example "Format profile", "1 920 pixels" or "1 h 2 min". Attachments are listed under **Menu**, because MediaInfo does not list them. If MediaInfo cannot start on a device, a warning shows and the mkvmerge details are used instead.
+- **Output rename button.** A pencil button on the bottom Output card opens a small **Rename output** window. Change the file name and the extension. The extension also picks the output format.
+- **Live job log.** A running job shows a live log window with progress, **Copy log**, **Hide log** and **Cancel job**. The **Log** button on the running banner opens it again.
+
+### Changed
+- **Output is a bottom sheet.** The Output tab is gone. Tap the bottom Output card to open an **Output settings** sheet with the output name, format, split, destination and command preview.
+- **Compact Metadata tab.** Each track is one short row with its name, codec and language. Tap a row to edit the name and language. **Extra mkvmerge arguments** starts folded. The tab needs much less scrolling.
+- **Temporary working files.** The private file copies act as temporary files now. They are deleted when a job is saved, when the session ends, and at the next app start when no job runs. Failed or cancelled jobs keep their files. The output name, format, split and destination stay.
+- **Extract uses the Lab files.** The Extract tab shows the files loaded in Lab. With two or more files, chips at the top pick the source. The separate Extract file picker is gone.
+- **Inspect opens the Lab file.** When Inspect has no file yet, it shows the first ready Lab file by itself.
+- **File picker starts in the last import folder.** The built-in picker opens where you picked the last file.
+- **Roomier edges.** Screen side padding is a little wider and page headers have more space above the title.
+- **App size.** The release APK grows from 32.3 MB to 35.7 MB (about 3.4 MB) because the arm64 MediaInfo files are inside it.
+- **Licenses.** NOTICE.md now lists the MediaInfo library (BSD-2-Clause) and its wrapper.
+
 ## v2.1.5 — Built-in app updater
 
 ### Added

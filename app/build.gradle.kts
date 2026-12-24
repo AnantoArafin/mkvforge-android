@@ -30,8 +30,8 @@ android {
         applicationId = "org.mkvforge.mobile"
         minSdk = 28
         targetSdk = 36
-        versionCode = 22
-        versionName = "2.1.5"
+        versionCode = 23
+        versionName = "2.1.6"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -115,6 +115,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    // Full MediaInfo library (MediaInfoLib + ZenLib, BSD-2-Clause) for the Inspect screen.
+    implementation("io.github.marlboro-advance:mediainfo-android:1.0.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

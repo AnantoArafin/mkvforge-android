@@ -78,7 +78,7 @@ import org.mkvforge.mobile.ui.theme.Ink
 import org.mkvforge.mobile.ui.theme.Lime
 import org.mkvforge.mobile.ui.theme.Tangerine
 
-val ScreenHorizontalPadding: Dp = 20.dp
+val ScreenHorizontalPadding: Dp = 24.dp
 
 /** True on wide screens such as tablets and phones in landscape. */
 val LocalWideLayout = staticCompositionLocalOf { false }

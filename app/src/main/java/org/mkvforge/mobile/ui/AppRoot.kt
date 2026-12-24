@@ -104,6 +104,7 @@ import org.mkvforge.mobile.ui.components.LocalWideLayout
 import org.mkvforge.mobile.ui.components.PickerMode
 import org.mkvforge.mobile.ui.screens.HomeScreen
 import org.mkvforge.mobile.ui.screens.InspectScreen
+import org.mkvforge.mobile.ui.screens.JobLiveLogScreen
 import org.mkvforge.mobile.ui.screens.JobResultScreen
 import org.mkvforge.mobile.ui.screens.LabScreen
 import org.mkvforge.mobile.ui.screens.SettingsScreen
@@ -169,6 +170,13 @@ private fun AppShell(viewModel: AppViewModel) {
     var crashLog by remember { mutableStateOf(CrashLogger.pendingCrash(context)) }
     var pickerRequest by remember { mutableStateOf<PickerRequest?>(null) }
     var storageAccess by remember { mutableStateOf(FileBrowser.hasStorageAccess(context)) }
+    var hiddenLiveJobId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Only the running job id is read here, so progress updates do not redraw the app shell.
+    val runningJobId by remember {
+        JobManager.status
+            .map<JobStatus, String?> { (it as? JobStatus.Running)?.id }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = (JobManager.status.value as? JobStatus.Running)?.id)
 
     // Read permissions and battery state again every time the app comes back.
     var notificationsGranted by remember { mutableStateOf(hasNotificationPermission(context)) }
@@ -262,9 +270,6 @@ private fun AppShell(viewModel: AppViewModel) {
     val pickLabAttachments = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         viewModel.addMuxAttachments(uris)
     }
-    val pickExtract = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) viewModel.extractUri(uri)
-    }
     var pendingAfterDestination by remember { mutableStateOf<(() -> Unit)?>(null) }
     val pickDestination = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri != null) {
@@ -353,6 +358,7 @@ private fun AppShell(viewModel: AppViewModel) {
                             when (screen) {
                                 AppDestination.Home -> HomeRoute(
                                     viewModel = viewModel,
+                                    onShowLog = { hiddenLiveJobId = null },
                                     onInspectFile = {
                                         openFilePicker(
                                             title = "Choose a file to inspect",
@@ -363,6 +369,7 @@ private fun AppShell(viewModel: AppViewModel) {
                                 )
                                 AppDestination.Lab -> LabRoute(
                                     viewModel = viewModel,
+                                    onShowLog = { hiddenLiveJobId = null },
                                     onAddSingleSource = {
                                         openFilePicker(
                                             title = "Add a source file",
@@ -397,13 +404,6 @@ private fun AppShell(viewModel: AppViewModel) {
                                             mode = PickerMode.Files,
                                             systemLaunch = { runCatching { pickLabAttachments.launch(arrayOf("*/*")) } },
                                         ) { viewModel.addMuxAttachments(it) }
-                                    },
-                                    onPickExtractFile = {
-                                        openFilePicker(
-                                            title = "Choose a file to extract from",
-                                            mode = PickerMode.File,
-                                            systemLaunch = { runCatching { pickExtract.launch(arrayOf("*/*")) } },
-                                        ) { uris -> uris.firstOrNull()?.let(viewModel::extractUri) }
                                     },
                                     onChooseDestination = { chooseDestination() },
                                     onStartMux = { startWithDestinationCheck { viewModel.startMux() } },
@@ -479,6 +479,11 @@ private fun AppShell(viewModel: AppViewModel) {
                 .padding(start = 16.dp, end = 16.dp, bottom = 104.dp),
         )
 
+        val liveJobId = runningJobId
+        if (liveJobId != null && liveJobId != hiddenLiveJobId) {
+            LiveJobWindow(jobId = liveJobId, onHide = { hiddenLiveJobId = liveJobId })
+        }
+
         val terminal: JobStatus? = terminalStatus
         val terminalId = when (terminal) {
             is JobStatus.Succeeded -> terminal.id
@@ -505,6 +510,7 @@ private fun AppShell(viewModel: AppViewModel) {
                 mode = request.mode,
                 hasAccess = storageAccess,
                 roots = roots,
+                initialPath = if (request.mode == PickerMode.Folder) null else viewModel.lastImportFolder(),
                 onRequestAccess = { requestStorageAccess() },
                 onOpenSystemPicker = request.systemLaunch?.let { launch ->
                     {
@@ -514,6 +520,7 @@ private fun AppShell(viewModel: AppViewModel) {
                 },
                 onPickFiles = { paths ->
                     pickerRequest = null
+                    paths.firstOrNull()?.let { File(it).parentFile?.absolutePath }?.let(viewModel::rememberImportFolder)
                     request.onFiles(paths.map { Uri.fromFile(File(it)) })
                 },
                 onPickFolder = { path ->
@@ -545,9 +552,25 @@ private fun AppShell(viewModel: AppViewModel) {
     }
 }
 
+/** Live log window for the running job. It reads the job state here so the app shell stays still. */
+@Composable
+private fun LiveJobWindow(jobId: String, onHide: () -> Unit) {
+    val jobStatus by JobManager.status.collectAsStateWithLifecycle()
+    val log by JobManager.liveLog.collectAsStateWithLifecycle()
+    val job = jobStatus as? JobStatus.Running ?: return
+    if (job.id != jobId) return
+    JobLiveLogScreen(
+        job = job,
+        log = log,
+        onCancel = JobManager::cancel,
+        onHide = onHide,
+    )
+}
+
 @Composable
 private fun HomeRoute(
     viewModel: AppViewModel,
+    onShowLog: () -> Unit,
     onInspectFile: () -> Unit,
 ) {
     val engine by viewModel.engine.collectAsStateWithLifecycle()
@@ -569,18 +592,19 @@ private fun HomeRoute(
         onClearRecents = viewModel::clearRecents,
         onInspectFile = onInspectFile,
         onCancelJob = JobManager::cancel,
+        onShowLog = onShowLog,
     )
 }
 
 @Composable
 private fun LabRoute(
     viewModel: AppViewModel,
+    onShowLog: () -> Unit,
     onAddSingleSource: () -> Unit,
     onAddSources: () -> Unit,
     onAddChapter: () -> Unit,
     onAddTags: () -> Unit,
     onAddAttachments: () -> Unit,
-    onPickExtractFile: () -> Unit,
     onChooseDestination: () -> Unit,
     onStartMux: () -> Unit,
     onStartExtract: () -> Unit,
@@ -625,9 +649,10 @@ private fun LabRoute(
         onStartMux = onStartMux,
         onStartExtract = onStartExtract,
         onCancelJob = JobManager::cancel,
+        onShowLog = onShowLog,
         onClearWorkspace = viewModel::clearMuxWorkspace,
         onCopyCommand = { viewModel.notify("Command copied to clipboard.") },
-        onPickExtractFile = onPickExtractFile,
+        onSelectExtractSource = viewModel::selectExtractSource,
         onToggleExtractTrack = viewModel::toggleExtractTrack,
         onSetAllExtractTracks = viewModel::setAllExtractTracks,
         onToggleExtractTimestamps = viewModel::toggleExtractTimestamps,

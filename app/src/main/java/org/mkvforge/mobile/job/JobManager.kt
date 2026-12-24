@@ -14,9 +14,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.mkvforge.mobile.engine.CommandBuilder
 import org.mkvforge.mobile.engine.ToolEngine
@@ -104,6 +106,11 @@ object JobManager {
     private val _status = MutableStateFlow<JobStatus>(JobStatus.Idle)
     val status: StateFlow<JobStatus> = _status.asStateFlow()
 
+    /** Output lines of the running job, refreshed a few times per second for the live log window. */
+    private val _liveLog = MutableStateFlow("")
+    val liveLog: StateFlow<String> = _liveLog.asStateFlow()
+    private const val LIVE_LOG_REFRESH_MS = 150L
+
     private var job: Job? = null
     @Volatile private var activeProcess: Process? = null
     @Volatile private var cancelRequested = false
@@ -120,6 +127,7 @@ object JobManager {
         AppLog.log("Job", "Start ${request.kind.label}: ${request.title.ifBlank { "-" }} (tool=${request.tool})")
         val id = UUID.randomUUID().toString()
         cancelRequested = false
+        _liveLog.value = ""
         _status.value = JobStatus.Running(
             id = id,
             kind = request.kind,
@@ -174,6 +182,16 @@ object JobManager {
         }
 
         fun fullLog(): String = synchronized(log) { log.joinToString("\n") }
+
+        // Copy the log to the live state a few times per second while this job runs.
+        val liveLogTicker = scope.launch {
+            while (isActive) {
+                val current = _status.value
+                if (current !is JobStatus.Running || current.id != id) break
+                _liveLog.value = fullLog()
+                delay(LIVE_LOG_REFRESH_MS)
+            }
+        }
 
         fun resolve(token: String): String = when {
             token == "__OUTPUT__" -> File(tempDir, request.outputFileName ?: "output.mkv").absolutePath
@@ -365,6 +383,11 @@ object JobManager {
             fail(e.message ?: "The job failed.")
         } finally {
             activeProcess = null
+            liveLogTicker.cancel()
+            val lastStatus = _status.value
+            if (lastStatus !is JobStatus.Running || lastStatus.id == id) {
+                _liveLog.value = fullLog()
+            }
             if (wakeLock != null) runCatching { if (wakeLock.isHeld) wakeLock.release() }
         }
     }

@@ -33,6 +33,21 @@ The APK is a collection of separately licensed parts:
 
 Nothing in this notice relicenses any component.
 
+## MediaInfo library
+
+This product uses [MediaInfo](https://mediaarea.net/en/MediaInfo) library, Copyright (c) 2002-2026 [MediaArea.net SARL](mailto:info@mediaarea.net).
+
+The Inspect screen reads the file with the full MediaInfoLib library, so it shows the same terms and value formats as the MediaInfo app. The library is shipped inside the Android wrapper `io.github.marlboro-advance:mediainfo-android` version 1.0.2:
+
+- Maven Central file: `https://repo1.maven.org/maven2/io/github/marlboro-advance/mediainfo-android/1.0.2/mediainfo-android-1.0.2.aar`
+- SHA-256 of that file: `24ec0a447c10a1b7bf51d006811d2b43ef2ac73d9753f4d763e7ca8fe9212d33`
+- Wrapper source: <https://github.com/marlboro-advance/mediainfoAndroid> (BSD-2-Clause)
+- MediaInfoLib source: <https://github.com/MediaArea/MediaInfoLib> (BSD-2-Clause for MediaInfoLib; the bundled ZenLib part is zlib)
+- MediaInfoLib version in the wrapper: 22.05
+- License: BSD-2-Clause, [`LICENSES/BSD-2-Clause.txt`](LICENSES/BSD-2-Clause.txt) and <https://mediaarea.net/en/MediaInfo/License>.
+
+Only the `arm64-v8a` files from the wrapper are in the APK: `libmediainfo.so` (MediaInfoLib) and `libzen.so` (ZenLib). They are loaded in the app process by the wrapper through `System.loadLibrary`. They are not part of `app/src/main/jniLibs/`; Gradle copies them in from the AAR at build time. This notice is also part of the app's license screen.
+
 ## Bundled MKVToolNix command line tools
 
 The bundled `mkvmerge`, `mkvinfo`, `mkvextract` and `mkvpropedit` binaries are MKVToolNix version 104.0. They come from the Termux X11 package repository for aarch64:
@@ -125,11 +140,12 @@ MKVToolNix, Matroska, Termux, Android, Qt and all other product names are tradem
 
 ## App dependencies and build tools
 
-These are linked into the app code. All are licensed under Apache-2.0 (`LICENSES/Apache-2.0.txt`). Where a dependency ships a NOTICE file, it stays with that dependency.
+These are linked into the app code. All are licensed under Apache-2.0 (`LICENSES/Apache-2.0.txt`), except MediaInfo. Where a dependency ships a NOTICE file, it stays with that dependency.
 
 - Kotlin standard library and kotlinx.coroutines: JetBrains s.r.o. and contributors.
 - AndroidX (core-ktx, activity-compose, lifecycle, documentfile), Jetpack Compose and Material 3: The Android Open Source Project.
 - Material Icons (`material-icons-extended`): Google LLC and The Android Open Source Project.
+- MediaInfo Android wrapper (`io.github.marlboro-advance:mediainfo-android:1.0.2`): BSD-2-Clause, with MediaInfoLib and ZenLib inside (see the MediaInfo section above). Its JNI wrapper code is in `classes.jar` and its native files are `libmediainfo.so` and `libzen.so`.
 
 Not shipped in the APK: the Gradle wrapper (Apache-2.0, Gradle Inc.) and the test libraries JUnit 4 (EPL-1.0) and `org.json`.
 

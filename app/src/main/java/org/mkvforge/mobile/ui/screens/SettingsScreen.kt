@@ -174,7 +174,7 @@ fun SettingsScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(top = 16.dp, bottom = bottomInset + 28.dp),
+            .padding(top = 20.dp, bottom = bottomInset + 28.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         Column(modifier = Modifier.padding(horizontal = ScreenHorizontalPadding)) {
@@ -543,7 +543,7 @@ private fun GeneralTab(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Staging storage", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
             Text(
-                "Picked files are copied to private staging storage so the native tools get real file paths. Clear it to free space and empty the recent files list.",
+                "Picked files are copied to private staging storage so the native tools get real file paths. The copies act as temporary files: they are deleted when a job is saved or a session ends. Clear now to free space at once.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

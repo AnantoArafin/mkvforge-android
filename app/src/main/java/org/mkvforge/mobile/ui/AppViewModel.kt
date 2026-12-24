@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.mkvforge.mobile.BuildConfig
@@ -28,11 +29,14 @@ import org.mkvforge.mobile.engine.EngineStatus
 import org.mkvforge.mobile.engine.EngineStressTest
 import org.mkvforge.mobile.engine.Identification
 import org.mkvforge.mobile.engine.Inspection
+import org.mkvforge.mobile.engine.MediaInfoProbe
+import org.mkvforge.mobile.engine.MediaInfoReport
 import org.mkvforge.mobile.engine.StressReport
 import org.mkvforge.mobile.engine.ToolEngine
 import org.mkvforge.mobile.job.CopyItem
 import org.mkvforge.mobile.job.JobKind
 import org.mkvforge.mobile.job.JobManager
+import org.mkvforge.mobile.job.JobStatus
 import org.mkvforge.mobile.job.JobRequest
 import org.mkvforge.mobile.log.AppLog
 import org.mkvforge.mobile.model.AttachmentDraft
@@ -68,6 +72,7 @@ data class InspectUiState(
     val loading: Boolean = false,
     val loadingName: String? = null,
     val info: Identification? = null,
+    val mediaInfo: MediaInfoReport? = null,
     val tree: String? = null,
     val treeError: String? = null,
     val error: String? = null,
@@ -84,6 +89,7 @@ data class ExtractUiState(
     val loadingName: String? = null,
     val error: String? = null,
     val info: Identification? = null,
+    val sourceId: String? = null,
     val sourcePath: String? = null,
     val sourceName: String? = null,
     val selectedTrackIds: Set<Int> = emptySet(),
@@ -234,7 +240,74 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         if (prefs.autoCheckAppUpdates) {
             checkAppUpdates(manual = false)
         }
-        restoreLastFile()
+        if (JobManager.isRunning) {
+            restoreLastFile()
+        } else {
+            // Working copies are temporary. Remove what an earlier session left behind.
+            clearPrivateTempFiles()
+        }
+        viewModelScope.launch {
+            JobManager.status.collect { status ->
+                if (status is JobStatus.Succeeded) clearLabTempFiles(status.id)
+            }
+        }
+    }
+
+    private var lastClearedJobId: String? = null
+
+    /** Deletes the app-private working copies. They act as temporary files for one session. */
+    private fun clearPrivateTempFiles() {
+        prefs.clearLastFile()
+        prefs.clearRecents()
+        _recents.value = emptyList()
+        inspectWorkingCopy = null
+        _inspect.value = InspectUiState()
+        _mux.value = MuxUiState()
+        _extract.value = ExtractUiState()
+        viewModelScope.launch(Dispatchers.IO) { stager.cleanup(emptySet()) }
+    }
+
+    /**
+     * Deletes the working copies after a job is saved. Output settings stay, so a new import
+     * keeps the chosen format, split and file name. A running job is never touched.
+     */
+    private fun clearLabTempFiles(jobId: String) {
+        if (jobId == lastClearedJobId) return
+        lastClearedJobId = jobId
+        if (JobManager.isRunning) return
+        prefs.clearLastFile()
+        prefs.clearRecents()
+        _recents.value = emptyList()
+        inspectWorkingCopy = null
+        _inspect.value = InspectUiState()
+        val draft = _mux.value.draft
+        _mux.value = MuxUiState(
+            draft = draft.copy(
+                sources = emptyList(),
+                trackOrder = emptyList(),
+                attachments = emptyList(),
+                chapterFile = null,
+                tagsFile = null,
+                chaptersDirty = false,
+            ),
+        )
+        _extract.value = ExtractUiState()
+        viewModelScope.launch(Dispatchers.IO) {
+            stager.cleanup(emptySet())
+            notify("Temporary working files deleted.")
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        // Session ended. Remove the private working copies when no job still needs them.
+        // File deletion runs on its own thread because onCleared runs on the main thread.
+        if (!JobManager.isRunning) {
+            prefs.clearLastFile()
+            prefs.clearRecents()
+            val stager = stager
+            Thread({ stager.cleanup(emptySet()) }, "temp-cleanup").apply { isDaemon = true }.start()
+        }
     }
 
     /**
@@ -270,6 +343,54 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun navigate(target: AppDestination) {
         _destination.value = target
+        if (target == AppDestination.Inspect) inspectLabSourceIfNeeded()
+    }
+
+    /** Shows the first ready Lab source in Inspect when Inspect has no file yet. */
+    private fun inspectLabSourceIfNeeded() {
+        val current = _inspect.value
+        if (current.info != null || current.loading || current.error != null) return
+        val source = _mux.value.draft.sources.firstOrNull { it.isReady && it.info != null } ?: return
+        if (!File(source.path).isFile) return
+        prefs.lastFilePath = source.path
+        prefs.lastFileName = source.name
+        _inspect.value = InspectUiState(loading = true, loadingName = source.name, localPath = source.path, sourceName = source.name)
+        viewModelScope.launch(Dispatchers.IO) {
+            val engine = ensureEngine()
+            if (!engine.ready) {
+                _inspect.value = InspectUiState(
+                    error = engine.message ?: "The native engine is not ready.",
+                    localPath = source.path,
+                    sourceName = source.name,
+                )
+                return@launch
+            }
+            val result = runCatching { ToolEngine.inspect(source.path, source.name, source.sizeBytes) }.getOrNull()
+            if (result == null) {
+                _inspect.value = InspectUiState(
+                    error = "Could not inspect this file.",
+                    localPath = source.path,
+                    sourceName = source.name,
+                )
+                return@launch
+            }
+            inspectWorkingCopy = Prepared(source.path, source.info ?: result.info, false, null)
+            _inspect.value = InspectUiState(
+                loading = false,
+                info = result.info,
+                mediaInfo = MediaInfoProbe.read(source.path, source.name) ?: MediaInfoProbe.fromIdentification(result.info),
+                tree = result.tree,
+                treeError = result.treeError,
+                localPath = source.path,
+                sourceName = source.name,
+            )
+        }
+    }
+
+    fun lastImportFolder(): String? = prefs.lastImportFolder
+
+    fun rememberImportFolder(path: String) {
+        if (path.isNotBlank()) prefs.lastImportFolder = path
     }
 
     fun notify(text: String) {
@@ -898,6 +1019,8 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     updateSource(id) {
                         it.copy(preparing = false, error = e.message ?: "Could not read this file.")
                     }
+                } finally {
+                    syncExtract()
                 }
             }
         }
@@ -905,6 +1028,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Adds an already prepared file (from Inspect) to the Lab as a new source. */
     private fun addPreparedSource(prepared: Prepared, name: String, sizeBytes: Long) {
+        if (_mux.value.draft.sources.any { it.path == prepared.path }) return
         val id = UUID.randomUUID().toString()
         val info = prepared.info
         _mux.update { state ->
@@ -930,6 +1054,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 state.copy(draft = updated)
             }
         }
+        syncExtract()
     }
 
     fun removeMuxSource(id: String) {
@@ -944,6 +1069,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         removed?.path?.takeIf { it.isNotBlank() }?.let { deleteIfUnused(it) }
+        syncExtract()
     }
 
     private fun deleteIfUnused(path: String) {
@@ -1011,6 +1137,53 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setLabTab(index: Int) {
         _mux.update { it.copy(tab = index) }
+        if (index == 3) syncExtract()
+    }
+
+    private fun extractStateFor(source: SourceDraft): ExtractUiState {
+        val info = source.info ?: return ExtractUiState()
+        return ExtractUiState(
+            info = info,
+            sourceId = source.id,
+            sourcePath = source.path,
+            sourceName = source.name,
+            selectedTrackIds = info.tracks.map { it.id }.toSet(),
+            selectedTimestampIds = emptySet(),
+            selectedAttachmentIds = info.attachments.map { it.id }.toSet(),
+            wantChapters = info.chapters.isNotEmpty(),
+            wantTags = info.tracks.isNotEmpty() || info.attachments.isNotEmpty(),
+        )
+    }
+
+    /** Extract uses the Lab sources. Rebuild its state when the selected source is new or removed. */
+    private fun syncExtract() {
+        val sources = _mux.value.draft.sources
+        val ready = sources.filter { it.isReady && it.info != null }
+        val current = _extract.value
+        val keep = ready.firstOrNull { it.id == current.sourceId }
+        if (keep != null) {
+            if (current.info === keep.info) return
+            _extract.value = extractStateFor(keep)
+            return
+        }
+        val next = ready.firstOrNull()
+        if (next != null) {
+            _extract.value = extractStateFor(next)
+            return
+        }
+        val firstError = sources.firstOrNull { it.error != null }
+        if (current.info != null || current.sourceId != null || current.loading || firstError != null) {
+            _extract.value = ExtractUiState(
+                loading = false,
+                error = firstError?.let { "${it.name}: ${it.error}" },
+                sourceName = sources.firstOrNull()?.name,
+            )
+        }
+    }
+
+    fun selectExtractSource(id: String) {
+        val source = _mux.value.draft.sources.firstOrNull { it.id == id && it.isReady && it.info != null } ?: return
+        _extract.value = extractStateFor(source)
     }
 
     fun updateMuxDraft(transform: (MuxDraft) -> MuxDraft) {
@@ -1181,7 +1354,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             convertArgs = convertArgs,
         )
         if (JobManager.start(request)) {
-            setLabTab(4)
+            setLabTab(3)
         } else {
             notify("Another job is still running. Wait for it to finish or cancel it.")
         }
@@ -1193,6 +1366,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _mux.value.draft.chapterFile?.let { stager.deleteQuietly(it.path) }
         _mux.value.draft.tagsFile?.let { stager.deleteQuietly(it.path) }
         _mux.value = MuxUiState()
+        _extract.value = ExtractUiState()
         notify("Lab workspace cleared.")
     }
 
@@ -1229,22 +1403,43 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Loads one file, fills Inspect and Extract, and adds a Matroska working copy to the Lab
-     * when the Lab is empty. Non-Matroska files are converted to Matroska with FFmpeg first.
+     * Loads one file, fills Inspect and Extract, and adds a Matroska working copy to the Lab.
+     * A Lab source with the same name and size is used again instead of adding a second copy.
+     * Non-Matroska files are converted to Matroska with FFmpeg first.
      */
     private fun loadSharedFile(path: String, name: String, size: Long, action: String) {
         prefs.lastFilePath = path
         prefs.lastFileName = name
         val result: Inspection = ToolEngine.inspect(path, name, size)
         val info = result.info
-        val prepared = runCatching { prepareMatroska(path, name, size) }.getOrElse { e ->
+        val preparedBase = runCatching { prepareMatroska(path, name, size) }.getOrElse { e ->
             Prepared(path, info, false, e.message ?: "Could not prepare the file.")
         }
+        val existing = _mux.value.draft.sources.firstOrNull { it.path == preparedBase.path }
+            ?: _mux.value.draft.sources.firstOrNull { it.isReady && it.name == name && it.sizeBytes == size }
+        val prepared: Prepared
+        val source: SourceDraft?
+        if (existing != null) {
+            if (preparedBase.path != existing.path) deleteIfUnused(preparedBase.path)
+            prepared = Prepared(
+                path = existing.path,
+                info = existing.info ?: preparedBase.info,
+                converted = preparedBase.converted,
+                convertError = preparedBase.convertError,
+            )
+            source = existing
+        } else {
+            prepared = preparedBase
+            addPreparedSource(prepared, name, size)
+            source = _mux.value.draft.sources.lastOrNull()
+        }
         inspectWorkingCopy = prepared
+        val mediaInfo = MediaInfoProbe.read(path, name) ?: MediaInfoProbe.fromIdentification(info)
 
         _inspect.value = InspectUiState(
             loading = false,
             info = info,
+            mediaInfo = mediaInfo,
             tree = result.tree,
             treeError = result.treeError,
             localPath = path,
@@ -1252,26 +1447,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             convertedWithFfmpeg = prepared.converted,
             conversionError = if (info.isMatroska) null else prepared.convertError,
         )
+        val extractSourceId = source?.id
         if (prepared.info.tracks.isNotEmpty() || prepared.convertError == null) {
-            _extract.value = ExtractUiState(
-                info = prepared.info,
-                sourcePath = prepared.path,
-                sourceName = name,
-                selectedTrackIds = prepared.info.tracks.map { it.id }.toSet(),
-                selectedTimestampIds = emptySet(),
-                selectedAttachmentIds = prepared.info.attachments.map { it.id }.toSet(),
-                wantChapters = prepared.info.chapters.isNotEmpty(),
-                wantTags = prepared.info.tracks.isNotEmpty() || prepared.info.attachments.isNotEmpty(),
-            )
+            _extract.value = extractStateFor(source ?: SourceDraft(id = "", path = prepared.path, name = name, sizeBytes = size, info = prepared.info))
         } else {
             _extract.value = ExtractUiState(
                 error = prepared.convertError ?: "This ${info.containerType} file could not be opened for extraction.",
+                sourceId = extractSourceId,
                 sourcePath = path,
                 sourceName = name,
             )
-        }
-        if (_mux.value.draft.sources.isEmpty()) {
-            addPreparedSource(prepared, name, size)
         }
         if (info.tracks.isNotEmpty() || info.containerType != "Unknown container") {
             addRecentInternal(info, path, size, action)
@@ -1300,33 +1485,19 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun inspectToExtract() {
+        val path = _inspect.value.localPath
+        if (path != null) {
+            _mux.value.draft.sources.firstOrNull { it.path == path && it.isReady && it.info != null }?.let { source ->
+                _extract.value = extractStateFor(source)
+            }
+        }
         _destination.value = AppDestination.Lab
-        _mux.update { it.copy(tab = 4) }
+        _mux.update { it.copy(tab = 3) }
     }
 
     // ---------------------------------------------------------------------------------------
     // Extract
     // ---------------------------------------------------------------------------------------
-
-    fun extractUri(uri: Uri) {
-        _destination.value = AppDestination.Lab
-        _extract.value = ExtractUiState(loading = true)
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val meta = stager.queryMeta(uri)
-                _extract.update { if (it.loading) it.copy(loadingName = meta.name) else it }
-                val engine = ensureEngine()
-                if (!engine.ready) throw IllegalStateException(engine.message ?: "The native engine is not ready.")
-                val staged = stager.stage(uri, meta)
-                AppLog.log("Import", "Staged ${staged.name} from Extract")
-                loadSharedFile(staged.path, staged.name, staged.sizeBytes, action = "Opened for extraction")
-            } catch (e: Exception) {
-                AppLog.log("Import", "Extract import failed: ${e.message}")
-                _extract.value = ExtractUiState(error = e.message ?: "Could not analyse this file.")
-            }
-        }
-        _mux.update { it.copy(tab = 4) }
-    }
 
     fun toggleExtractTrack(id: Int) {
         _extract.update { it.copy(selectedTrackIds = it.selectedTrackIds.toggle(id)) }

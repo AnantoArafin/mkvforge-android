@@ -92,6 +92,7 @@ fun HomeScreen(
     onClearRecents: () -> Unit,
     onInspectFile: () -> Unit,
     onCancelJob: () -> Unit,
+    onShowLog: () -> Unit = {},
 ) {
     var showAllRecents by rememberSaveable { mutableStateOf(false) }
     val visibleRecents = if (showAllRecents) recents else recents.take(RECENTS_PREVIEW)
@@ -138,7 +139,7 @@ fun HomeScreen(
         }
 
         if (runningJob != null) {
-            item { RunningJobStrip(job = runningJob, onCancel = onCancelJob) }
+            item { RunningJobStrip(job = runningJob, onCancel = onCancelJob, onShowLog = onShowLog) }
         }
 
         item {
@@ -424,7 +425,7 @@ private fun RecentFileCard(recent: RecentFile, onClick: () -> Unit, onRemove: ()
 }
 
 @Composable
-private fun RunningJobStrip(job: JobStatus.Running, onCancel: () -> Unit) {
+private fun RunningJobStrip(job: JobStatus.Running, onCancel: () -> Unit, onShowLog: () -> Unit) {
     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -434,6 +435,7 @@ private fun RunningJobStrip(job: JobStatus.Running, onCancel: () -> Unit) {
                     Text("${job.kind.label} · ${job.title}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(job.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                TextButton(onClick = onShowLog) { Text("Log") }
                 TextButton(onClick = onCancel) { Text("Cancel") }
             }
             Spacer(Modifier.height(8.dp))

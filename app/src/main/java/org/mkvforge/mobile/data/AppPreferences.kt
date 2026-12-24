@@ -84,6 +84,11 @@ class AppPreferences(context: Context) {
         get() = prefs.getString(KEY_LAST_FILE_NAME, null)
         set(value) = prefs.edit().putString(KEY_LAST_FILE_NAME, value).apply()
 
+    /** Folder of the last file picked for import, so the picker opens there next time. */
+    var lastImportFolder: String?
+        get() = prefs.getString(KEY_LAST_IMPORT_FOLDER, null)
+        set(value) = prefs.edit().putString(KEY_LAST_IMPORT_FOLDER, value).apply()
+
     fun clearLastFile() {
         prefs.edit().remove(KEY_LAST_FILE_PATH).remove(KEY_LAST_FILE_NAME).apply()
     }
@@ -164,6 +169,7 @@ class AppPreferences(context: Context) {
         private const val KEY_NOTIFICATION_PROMPT = "notification_prompt_shown"
         private const val KEY_LAST_FILE_PATH = "last_file_path"
         private const val KEY_LAST_FILE_NAME = "last_file_name"
+        private const val KEY_LAST_IMPORT_FOLDER = "last_import_folder"
         private const val MAX_RECENTS = 8
     }
 }

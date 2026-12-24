@@ -73,13 +73,20 @@ fun FilePickerDialog(
     mode: PickerMode,
     hasAccess: Boolean,
     roots: List<StorageRoot>,
+    initialPath: String? = null,
     onRequestAccess: () -> Unit,
     onOpenSystemPicker: (() -> Unit)?,
     onPickFiles: (List<String>) -> Unit,
     onPickFolder: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var currentPath by remember { mutableStateOf(roots.firstOrNull()?.path.orEmpty()) }
+    var currentPath by remember {
+        val start = initialPath?.takeIf { path ->
+            hasAccess && path.isNotBlank() && File(path).isDirectory &&
+                roots.any { path == it.path || path.startsWith(it.path.trimEnd('/') + "/") }
+        }
+        mutableStateOf(start ?: roots.firstOrNull()?.path.orEmpty())
+    }
     var items by remember { mutableStateOf<List<BrowserItem>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }

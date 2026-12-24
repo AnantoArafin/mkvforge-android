@@ -25,22 +25,26 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -268,6 +272,184 @@ fun JobResultScreen(
                 container = accent,
                 content = if (failed) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
             )
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+/** Full window that shows the job log while the job is still running. */
+@Composable
+fun JobLiveLogScreen(
+    job: JobStatus.Running,
+    log: String,
+    onCancel: () -> Unit,
+    onHide: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scrollState = rememberScrollState()
+    var copied by remember { mutableStateOf(false) }
+    // Follow the log at the bottom, but let the user scroll up to read older lines.
+    LaunchedEffect(log) {
+        withFrameNanos { }
+        if (scrollState.maxValue - scrollState.value < 160) {
+            scrollState.scrollTo(scrollState.maxValue)
+        }
+    }
+    val accent = MaterialTheme.colorScheme.primary
+    val percent = job.progress?.let { (it * 100).toInt().coerceIn(0, 100) }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            .padding(6.dp),
+        shape = RoundedCornerShape(26.dp),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = ScreenHorizontalPadding),
+        ) {
+            Spacer(Modifier.height(18.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(accent.copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bolt,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "${job.kind.label} running",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    Text(
+                        job.detail,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            if (job.progress != null) {
+                LinearProgressIndicator(
+                    progress = { job.progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                    color = accent,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    drawStopIndicator = {},
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                    color = accent,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Job log",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    if (percent != null) "Live · $percent%" else "Live",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accent,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = Color(0xFF0B1116),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(scrollState)
+                        .padding(12.dp),
+                ) {
+                    if (log.isBlank()) {
+                        Text(
+                            "Waiting for the tool to write output…",
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.5.sp,
+                            color = Color(0xFF93A6B2),
+                        )
+                    } else {
+                        log.lineSequence().forEach { line ->
+                            if (line.isBlank()) return@forEach
+                            val isErrorLine = line.contains("error", ignoreCase = true) ||
+                                line.contains("failed", ignoreCase = true) ||
+                                line.contains("invalid", ignoreCase = true) ||
+                                line.startsWith("Error", ignoreCase = true)
+                            val color = when {
+                                isErrorLine -> Color(0xFFFF6B6B)
+                                line.contains("warning", ignoreCase = true) -> Color(0xFFFFD28A)
+                                else -> Color(0xFFDDF5B3)
+                            }
+                            Text(
+                                text = line,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.5.sp,
+                                lineHeight = 17.sp,
+                                fontWeight = if (isErrorLine) FontWeight.Bold else FontWeight.Normal,
+                                color = color,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = {
+                        copyToClipboard(context, "MKV Forge job log", log)
+                        copied = true
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f).height(46.dp),
+                ) {
+                    Text(if (copied) "Copied" else "Copy log", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onHide,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(1f).height(46.dp),
+                ) {
+                    Text("Hide log", maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onCancel,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+            ) {
+                Text("Cancel job", color = MaterialTheme.colorScheme.error)
+            }
             Spacer(Modifier.height(10.dp))
         }
     }
