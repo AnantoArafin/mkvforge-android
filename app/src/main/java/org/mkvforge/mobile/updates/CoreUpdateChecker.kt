@@ -30,6 +30,7 @@ object CoreUpdateChecker {
     const val RELEASE_TAG_URL = "https://codeberg.org/mbunkus/mkvtoolnix/releases/tag/release-"
 
     const val FFMPEG_RELEASES_PAGE = "https://ffmpeg.org/releases/"
+    const val FFMPEG_TAGS_API = "https://api.github.com/repos/FFmpeg/FFmpeg/tags?per_page=20"
 
     const val MEDIAINFO_TAGS_API = "https://api.github.com/repos/MediaArea/MediaInfoLib/tags?per_page=20"
     const val MEDIAINFO_RELEASES_PAGE = "https://github.com/MediaArea/MediaInfoLib/tags"
@@ -76,11 +77,14 @@ object CoreUpdateChecker {
         return CoreRelease(version, RELEASE_TAG_URL + version)
     }
 
-    /** Reads the ffmpeg.org releases page and returns the highest release version. */
-    fun parseLatestFfmpegRelease(page: String): String? {
+    /** Reads the FFmpeg GitHub tags JSON and returns the highest release version. */
+    fun parseLatestFfmpegRelease(tagsJson: String): String? {
+        val array = JSONArray(tagsJson)
         var best: String? = null
-        for (match in FFMPEG_TARBALL.findAll(page)) {
-            val version = match.groupValues[1]
+        for (index in 0 until array.length()) {
+            val name = array.optJSONObject(index)?.optString("name").orEmpty().trim()
+            val version = name.removePrefix("n").removePrefix("N")
+            if (!version.matches(VERSION)) continue
             if (best == null || isNewer(version, best)) best = version
         }
         return best
@@ -107,8 +111,8 @@ object CoreUpdateChecker {
         runCatching {
             val connection = (URL("https://github.com/MediaArea/MediaInfoLib/releases/latest").openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
-                connectTimeout = 3_000
-                readTimeout = 3_000
+                connectTimeout = 2_000
+                readTimeout = 2_000
                 setRequestProperty("User-Agent", "MKVForge-Android")
             }
             try {
@@ -123,8 +127,8 @@ object CoreUpdateChecker {
             }
         }
         val connection = (URL(MEDIAINFO_TAGS_API).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 3_000
-            readTimeout = 3_000
+            connectTimeout = 2_000
+            readTimeout = 2_000
             setRequestProperty("User-Agent", "MKVForge-Android")
             setRequestProperty("Accept", "application/vnd.github+json")
         }
@@ -140,11 +144,11 @@ object CoreUpdateChecker {
 
     /** Runs the FFmpeg release check. Call this from a background thread. */
     fun fetchLatestFfmpeg(): String {
-        val connection = (URL(FFMPEG_RELEASES_PAGE).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 3_000
-            readTimeout = 3_000
+        val connection = (URL(FFMPEG_TAGS_API).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 2_000
+            readTimeout = 2_000
             setRequestProperty("User-Agent", "MKVForge-Android")
-            setRequestProperty("Accept", "text/html")
+            setRequestProperty("Accept", "application/vnd.github+json")
         }
         try {
             val code = connection.responseCode
@@ -159,8 +163,8 @@ object CoreUpdateChecker {
     /** Runs the network request. Call this from a background thread. */
     fun fetchLatest(): CoreRelease {
         val connection = (URL(TAGS_API).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 3_000
-            readTimeout = 3_000
+            connectTimeout = 2_000
+            readTimeout = 2_000
             setRequestProperty("User-Agent", "MKVForge-Android")
             setRequestProperty("Accept", "application/json")
         }

@@ -59,17 +59,16 @@ class CoreUpdateCheckerTest {
 
     @Test
     fun parsesHighestFfmpegRelease() {
-        val page = """
-            <a href="ffmpeg-6.1.2.tar.xz">ffmpeg-6.1.2.tar.xz</a>
-            <a href="ffmpeg-7.1.tar.xz">ffmpeg-7.1.tar.xz</a>
-            <a href="ffmpeg-7.1.1.tar.xz">ffmpeg-7.1.1.tar.xz</a>
-            <a href="ffmpeg-snapshot.tar.bz2">snapshot</a>
-        """.trimIndent()
-        assertEquals("7.1.1", CoreUpdateChecker.parseLatestFfmpegRelease(page))
+        val tags = JSONArray()
+            .put(JSONObject().put("name", "n7.1"))
+            .put(JSONObject().put("name", "n7.1.1"))
+            .put(JSONObject().put("name", "n6.1.2"))
+            .put(JSONObject().put("name", "snapshot"))
+        assertEquals("7.1.1", CoreUpdateChecker.parseLatestFfmpegRelease(tags.toString()))
     }
 
     @Test
     fun returnsNullWhenNoFfmpegRelease() {
-        assertNull(CoreUpdateChecker.parseLatestFfmpegRelease("<html><body>No files</body></html>"))
+        assertNull(CoreUpdateChecker.parseLatestFfmpegRelease("[]"))
     }
 }

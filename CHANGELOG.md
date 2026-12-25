@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.3.4 — Faster core update checks
+
+### Changed
+- **Faster FFmpeg check.** FFmpeg now uses the GitHub tags API instead of downloading and scanning the full releases page.
+- **Shorter timeouts.** All core update network calls now time out after 2 seconds.
+
 ## v2.3.3 — Keep MediaInfo in the core updater
 
 ### Changed
