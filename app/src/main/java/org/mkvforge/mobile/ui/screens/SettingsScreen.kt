@@ -1208,17 +1208,6 @@ private fun AboutTab(
                     style = MaterialTheme.typography.bodySmall,
                     color = if (coreUpdate.ffmpegError != null) Tangerine else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                val mediaInfoStatus = when {
-                    coreUpdate.checking -> "Checking the latest MediaInfo version…"
-                    coreUpdate.mediaInfoError != null -> "MediaInfo check failed: ${coreUpdate.mediaInfoError}"
-                    coreUpdate.mediaInfoLatestVersion != null -> "Latest MediaInfo · v${coreUpdate.mediaInfoLatestVersion}"
-                    else -> "Latest MediaInfo · not checked yet"
-                }
-                Text(
-                    mediaInfoStatus,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (coreUpdate.mediaInfoError != null) Tangerine else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 if (coreUpdate.updateAvailable && coreUpdate.latestVersion != null) {
                     Banner(
                         "New MKVToolNix core libraries are available: v${coreUpdate.latestVersion}. The app needs a new build with the updated tools and libraries.",
@@ -1235,15 +1224,6 @@ private fun AboutTab(
                     )
                     TextButton(onClick = { openExternalUrl(context, coreUpdate.ffmpegReleaseUrl ?: CoreUpdateChecker.FFMPEG_RELEASES_PAGE) }) {
                         Text("Open FFmpeg release page")
-                    }
-                }
-                if (coreUpdate.mediaInfoUpdateAvailable && coreUpdate.mediaInfoLatestVersion != null) {
-                    Banner(
-                        "A new MediaInfo library is available: v${coreUpdate.mediaInfoLatestVersion}. The app needs a new build with the newer MediaInfo library.",
-                        isWarning = false,
-                    )
-                    TextButton(onClick = { openExternalUrl(context, coreUpdate.mediaInfoReleaseUrl ?: CoreUpdateChecker.MEDIAINFO_RELEASES_PAGE) }) {
-                        Text("Open MediaInfo release page")
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

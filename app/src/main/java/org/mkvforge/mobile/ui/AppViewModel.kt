@@ -695,20 +695,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         coreUpdateJob = viewModelScope.launch(Dispatchers.IO) {
             val currentCore = CoreUpdateChecker.BUNDLED_CORE_VERSION
             val currentFfmpeg = CoreUpdateChecker.BUNDLED_FFMPEG_VERSION
-            val currentMediaInfo = CoreUpdateChecker.BUNDLED_MEDIAINFO_VERSION
             val coreDeferred = async(Dispatchers.IO) { runCatching { CoreUpdateChecker.fetchLatest() } }
             val ffmpegDeferred = async(Dispatchers.IO) { runCatching { CoreUpdateChecker.fetchLatestFfmpeg() } }
-            val mediaInfoDeferred = async(Dispatchers.IO) { runCatching { CoreUpdateChecker.fetchLatestMediaInfo() } }
             val coreResult = coreDeferred.await()
             val ffmpegResult = ffmpegDeferred.await()
-            val mediaInfoResult = mediaInfoDeferred.await()
             val core = coreResult.getOrNull()
             val ffmpeg = ffmpegResult.getOrNull()
-            val mediaInfo = mediaInfoResult.getOrNull()
-            if (core == null && ffmpeg == null && mediaInfo == null) {
+            if (core == null && ffmpeg == null) {
                 val message = coreResult.exceptionOrNull()?.message
                     ?: ffmpegResult.exceptionOrNull()?.message
-                    ?: mediaInfoResult.exceptionOrNull()?.message
                     ?: "Could not check for core updates."
                 AppLog.log("Updates", "Core update check failed: $message")
                 _coreUpdate.value = CoreUpdateUiState(checking = false, checked = true, error = message)
@@ -717,7 +712,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             val coreAvailable = core != null && CoreUpdateChecker.isNewer(core.version, currentCore)
             val ffmpegAvailable = ffmpeg != null && CoreUpdateChecker.isNewer(ffmpeg, currentFfmpeg)
-            val mediaInfoAvailable = mediaInfo != null && CoreUpdateChecker.isNewer(mediaInfo, currentMediaInfo)
             _coreUpdate.value = CoreUpdateUiState(
                 checking = false,
                 checked = true,
@@ -728,16 +722,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 ffmpegReleaseUrl = if (ffmpeg != null) CoreUpdateChecker.FFMPEG_RELEASES_PAGE else null,
                 ffmpegUpdateAvailable = ffmpegAvailable,
                 ffmpegError = ffmpegResult.exceptionOrNull()?.message,
-                mediaInfoLatestVersion = mediaInfo,
-                mediaInfoReleaseUrl = if (mediaInfo != null) CoreUpdateChecker.MEDIAINFO_RELEASES_PAGE else null,
-                mediaInfoUpdateAvailable = mediaInfoAvailable,
-                mediaInfoError = mediaInfoResult.exceptionOrNull()?.message,
             )
             AppLog.log(
                 "Updates",
                 "Core update check: MKVToolNix bundled=$currentCore latest=${core?.version} available=$coreAvailable, " +
-                    "FFmpeg bundled=$currentFfmpeg latest=$ffmpeg available=$ffmpegAvailable, " +
-                    "MediaInfo bundled=$currentMediaInfo latest=$mediaInfo available=$mediaInfoAvailable",
+                    "FFmpeg bundled=$currentFfmpeg latest=$ffmpeg available=$ffmpegAvailable",
             )
             if (core != null && coreAvailable && prefs.lastNotifiedCoreVersion != core.version) {
                 val posted = CoreUpdateNotifier.show(getApplication(), core.version, core.releaseUrl, currentCore)
@@ -751,11 +740,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val found = buildList {
                     if (coreAvailable && core != null) add("MKVToolNix v${core.version}")
                     if (ffmpegAvailable && ffmpeg != null) add("FFmpeg v$ffmpeg")
-                    if (mediaInfoAvailable && mediaInfo != null) add("MediaInfo v$mediaInfo")
                 }
                 notify(
                     if (found.isNotEmpty()) "Core update available: ${found.joinToString(", ")}."
-                    else "Core libraries are up to date (MKVToolNix v$currentCore, FFmpeg v$currentFfmpeg, MediaInfo v$currentMediaInfo).",
+                    else "Core libraries are up to date (MKVToolNix v$currentCore, FFmpeg v$currentFfmpeg).",
                 )
             }
         }

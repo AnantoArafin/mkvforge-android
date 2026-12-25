@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.3.2 — Inspect crash fix, Home card layout, faster core checks
+
+### Changed
+- **Home engine card.** The card now has "Core packages" and "Status" column headers, so package names and their version and ready status line up.
+- **Core update checks.** The MediaInfo network check is removed from the core updater; MediaInfo is shown in the engine card and updates with the app. Network timeouts are shorter.
+
+### Fixed
+- **Inspect crash.** MediaInfo no longer calls Inform when the file could not be opened, which avoids a native crash.
+- **MediaInfo availability.** The MediaInfo version text and Home status use the bundled library version.
+
 ## v2.3.1 — Home engine card, faster core checks and MediaInfo fixes
 
 ### Changed

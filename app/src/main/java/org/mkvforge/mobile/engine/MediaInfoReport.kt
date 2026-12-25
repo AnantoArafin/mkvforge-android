@@ -58,17 +58,23 @@ object MediaInfoProbe {
             val mi = MediaInfo()
             try {
                 val openedByPath = mi.Open(path) != 0
-            if (!openedByPath) {
-                AppLog.log("MediaInfo", "MediaInfo could not open $displayName by path; trying a file descriptor: $path")
-                runCatching<Int> {
-                    ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                        mi.Open(pfd.fd, displayName)
+                var opened = openedByPath
+                if (!openedByPath) {
+                    AppLog.log("MediaInfo", "MediaInfo could not open $displayName by path; trying a file descriptor: $path")
+                    opened = runCatching {
+                        ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                            mi.Open(pfd.fd, displayName) != 0
+                        }
+                    }.getOrElse { t ->
+                        AppLog.log("MediaInfo", "MediaInfo file descriptor open failed for $displayName: ${t.javaClass.simpleName}: ${t.message}")
+                        false
                     }
-                }.onFailure { t ->
-                    AppLog.log("MediaInfo", "MediaInfo file descriptor open failed for $displayName: ${t.javaClass.simpleName}: ${t.message}")
                 }
-            }
-                // First use the default text view (no Inform option). MediaInfoLib 25.09
+                if (!opened) {
+                    AppLog.log("MediaInfo", "MediaInfo could not open $displayName; skipping Inform")
+                    return null
+                }
+                // First use the default text view (no Inform option). MediaInfoLib 22.05
                 // returns the same text report as the MediaInfo app with this call.
                 var via = "default"
                 var text = mi.Inform().orEmpty()
