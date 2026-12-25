@@ -3,8 +3,10 @@
 
 package org.mkvforge.mobile.engine
 
+import android.os.ParcelFileDescriptor
 import androidx.compose.runtime.Immutable
 import net.mediaarea.mediainfo.lib.MediaInfo
+import java.io.File
 import org.mkvforge.mobile.log.AppLog
 import org.mkvforge.mobile.model.formatBytes
 import org.mkvforge.mobile.model.formatDuration
@@ -55,10 +57,17 @@ object MediaInfoProbe {
         return try {
             val mi = MediaInfo()
             try {
-                if (mi.Open(path) == 0) {
-                    AppLog.log("MediaInfo", "MediaInfo could not open $displayName: $path")
-                    return null
+                val openedByPath = mi.Open(path) != 0
+            if (!openedByPath) {
+                AppLog.log("MediaInfo", "MediaInfo could not open $displayName by path; trying a file descriptor: $path")
+                runCatching<Int> {
+                    ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                        mi.Open(pfd.fd, displayName)
+                    }
+                }.onFailure { t ->
+                    AppLog.log("MediaInfo", "MediaInfo file descriptor open failed for $displayName: ${t.javaClass.simpleName}: ${t.message}")
                 }
+            }
                 // First use the default text view (no Inform option). MediaInfoLib 25.09
                 // returns the same text report as the MediaInfo app with this call.
                 var via = "default"

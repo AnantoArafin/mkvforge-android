@@ -339,7 +339,7 @@ private fun StatusCard(
         else -> MaterialTheme.colorScheme.error
     }
     val engineValue = when {
-        engine.ready -> "Ready · ${version ?: "104.0"} · ${engine.abi}"
+        engine.ready -> "Ready · ${version ?: "104.0"}"
         !engine.checked -> "Checking…"
         else -> "Unavailable"
     }
@@ -370,6 +370,12 @@ private fun StatusCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Text(
+                text = "Core packages & status",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
             StatusRow(
                 icon = Icons.Rounded.Bolt,
                 label = "MKV Tools",

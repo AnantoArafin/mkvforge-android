@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.3.1 — Home engine card, faster core checks and MediaInfo fixes
+
+### Changed
+- **Home engine card.** The engine card no longer shows the ABI text. It now has a "Core packages & status" header and lists MKV Tools, FFmpeg and MediaInfo with their version and ready or not ready status.
+- **Faster core update checks.** The three core update checks now run at the same time, with shorter network timeouts.
+- **MediaInfo update check.** The MediaInfo check now uses the GitHub release redirect first and falls back to the tags API.
+
+### Fixed
+- **MediaInfo version.** The bundled MediaInfo version now matches MediaInfoLib 22.05 inside AAR 1.0.2.
+- **MediaInfo read path.** Inspect now opens the file by path first and falls back to a file descriptor when that fails, so MediaInfo is not shown as unavailable.
+
 ## v2.3.0 — MediaInfo fix, Home rework and bug recorder
 
 ### Added

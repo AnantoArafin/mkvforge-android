@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -695,9 +696,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val currentCore = CoreUpdateChecker.BUNDLED_CORE_VERSION
             val currentFfmpeg = CoreUpdateChecker.BUNDLED_FFMPEG_VERSION
             val currentMediaInfo = CoreUpdateChecker.BUNDLED_MEDIAINFO_VERSION
-            val coreResult = runCatching { CoreUpdateChecker.fetchLatest() }
-            val ffmpegResult = runCatching { CoreUpdateChecker.fetchLatestFfmpeg() }
-            val mediaInfoResult = runCatching { CoreUpdateChecker.fetchLatestMediaInfo() }
+            val coreDeferred = async(Dispatchers.IO) { runCatching { CoreUpdateChecker.fetchLatest() } }
+            val ffmpegDeferred = async(Dispatchers.IO) { runCatching { CoreUpdateChecker.fetchLatestFfmpeg() } }
+            val mediaInfoDeferred = async(Dispatchers.IO) { runCatching { CoreUpdateChecker.fetchLatestMediaInfo() } }
+            val coreResult = coreDeferred.await()
+            val ffmpegResult = ffmpegDeferred.await()
+            val mediaInfoResult = mediaInfoDeferred.await()
             val core = coreResult.getOrNull()
             val ffmpeg = ffmpegResult.getOrNull()
             val mediaInfo = mediaInfoResult.getOrNull()
