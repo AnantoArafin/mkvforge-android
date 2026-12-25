@@ -1211,7 +1211,7 @@ private fun AboutTab(
                 val mediaInfoStatus = when {
                     coreUpdate.checking -> "Checking the latest MediaInfo version…"
                     coreUpdate.mediaInfoError != null -> "MediaInfo check failed: ${coreUpdate.mediaInfoError}"
-                    coreUpdate.mediaInfoLatestVersion != null -> "Latest MediaInfo · v${coreUpdate.mediaInfoLatestVersion}"
+                    coreUpdate.mediaInfoLatestVersion != null -> "Latest MediaInfo (Android) · v${coreUpdate.mediaInfoLatestVersion}"
                     else -> "Latest MediaInfo · not checked yet"
                 }
                 Text(

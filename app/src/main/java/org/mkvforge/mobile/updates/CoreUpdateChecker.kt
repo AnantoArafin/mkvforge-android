@@ -32,8 +32,8 @@ object CoreUpdateChecker {
     const val FFMPEG_RELEASES_PAGE = "https://ffmpeg.org/releases/"
     const val FFMPEG_TAGS_API = "https://api.github.com/repos/FFmpeg/FFmpeg/tags?per_page=20"
 
-    const val MEDIAINFO_TAGS_API = "https://api.github.com/repos/MediaArea/MediaInfoLib/tags?per_page=20"
-    const val MEDIAINFO_RELEASES_PAGE = "https://github.com/MediaArea/MediaInfoLib/tags"
+    const val MEDIAINFO_TAGS_API = "https://api.github.com/repos/marlboro-advance/mediainfoAndroid/tags?per_page=20"
+    const val MEDIAINFO_RELEASES_PAGE = "https://github.com/marlboro-advance/mediainfoAndroid/releases"
 
     /** Tools and support libraries that ship inside the native engine. */
     val BUNDLED_CORE_COMPONENTS = listOf(
@@ -104,28 +104,8 @@ object CoreUpdateChecker {
         return CoreRelease(version, MEDIAINFO_RELEASES_PAGE)
     }
 
-    /** Runs the MediaInfoLib release check. Call this from a background thread. */
+    /** Runs the MediaInfo Android library release check. Call this from a background thread. */
     fun fetchLatestMediaInfo(): String {
-        // GitHub's releases/latest redirect is not rate limited the way the tags API is,
-        // so prefer it. Fall back to the tags API if the redirect cannot be read.
-        runCatching {
-            val connection = (URL("https://github.com/MediaArea/MediaInfoLib/releases/latest").openConnection() as HttpURLConnection).apply {
-                instanceFollowRedirects = false
-                connectTimeout = 2_000
-                readTimeout = 2_000
-                setRequestProperty("User-Agent", "MKVForge-Android")
-            }
-            try {
-                val code = connection.responseCode
-                if (code in 300..399) {
-                    val location = connection.getHeaderField("Location").orEmpty()
-                    val version = Regex("""v?(\d+(?:\.\d+){1,2})""").find(location.substringAfterLast('/'))?.groupValues?.getOrNull(1)
-                    if (version != null) return version
-                }
-            } finally {
-                connection.disconnect()
-            }
-        }
         val connection = (URL(MEDIAINFO_TAGS_API).openConnection() as HttpURLConnection).apply {
             connectTimeout = 2_000
             readTimeout = 2_000

@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.3.5 — MediaInfo checks the Android library
+
+### Changed
+- **MediaInfo updater uses the Android library repo.** It now checks the marlboro-advance Android library instead of the upstream C++ repo, so it only reports versions that have an Android library.
+
 ## v2.3.4 — Faster core update checks
 
 ### Changed
