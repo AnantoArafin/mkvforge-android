@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.3.3 — Keep MediaInfo in the core updater
+
+### Changed
+- **Core updater keeps MediaInfo.** The MediaInfo network check is back, so you can see if a newer MediaInfo library is available.
+- **MediaInfo installed version.** The bundled MediaInfo library is 22.05 from AAR 1.0.2. The updater compares it with the latest MediaInfoLib release.
+
 ## v2.3.2 — Inspect crash fix, Home card layout, faster core checks
 
 ### Changed
