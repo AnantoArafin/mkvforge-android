@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.3.9 — Selectable app-update installers
+
+### Added
+- **Installer choice.** App updates can now use the system installer, a chosen installed third-party installer, Shizuku, or Dhizuku. The preferred installer is saved and shown in Settings.
+- **File provider.** Update APKs are shared with external installers through a FileProvider.
+
+### Changed
+- **Settings screenshots.** Regenerated the in-app screenshots to match the current UI.
+
 ## v2.3.8 — Tip carousel and Inspect crash fix
 
 ### Fixed
