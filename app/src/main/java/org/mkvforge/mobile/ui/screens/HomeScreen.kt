@@ -53,6 +53,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -339,7 +340,7 @@ private fun StatusCard(
         else -> MaterialTheme.colorScheme.error
     }
     val engineValue = when {
-        engine.ready -> "Ready · ${version ?: "104.0"}"
+        engine.ready -> "v${version ?: "104.0"} - Ready"
         !engine.checked -> "Checking…"
         else -> "Unavailable"
     }
@@ -349,22 +350,23 @@ private fun StatusCard(
         else -> Tangerine
     }
     val mediaInfoValue = when {
-        engine.mediaInfoVersion != null -> "${engine.mediaInfoVersion} · ready"
+        engine.mediaInfoVersion != null -> "v${engine.mediaInfoVersion} - Ready"
         engine.checked -> "Unavailable"
         else -> "Checking…"
     }
-    val ffmpegVersion = engine.ffmpegVersion?.let { ENGINE_VERSION_REGEX.find(it)?.groupValues?.get(1) ?: "ready" }
+    val ffmpegVersion = engine.ffmpegVersion?.let { ENGINE_VERSION_REGEX.find(it)?.groupValues?.get(1) }
     val ffmpegTone = when {
         engine.ffmpegReady -> MaterialTheme.colorScheme.primary
         engine.checked -> MaterialTheme.colorScheme.error
         else -> Tangerine
     }
     val ffmpegValue = when {
-        engine.ffmpegReady -> "Ready" + (ffmpegVersion?.let { " · $it" } ?: "")
+        engine.ffmpegReady -> ffmpegVersion?.let { "v$it - Ready" } ?: "Ready"
         engine.checked -> "Unavailable"
         else -> "Checking…"
     }
     Surface(
+        onClick = onRefreshEngine,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
@@ -373,13 +375,15 @@ private fun StatusCard(
             Row(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
                 Text(
                     text = "Core packages",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = "Status",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.End,
                     modifier = Modifier.weight(1f),
@@ -390,7 +394,6 @@ private fun StatusCard(
                 label = "MKV Tools",
                 value = engineValue,
                 tone = engineTone,
-                onClick = onRefreshEngine,
             )
             StatusRow(
                 icon = Icons.Rounded.Movie,
@@ -414,11 +417,13 @@ private fun StatusRow(
     label: String,
     value: String,
     tone: Color,
-    onClick: (() -> Unit)? = null,
 ) {
-    val content: @Composable () -> Unit = {
+    Box(
+        modifier = Modifier.fillMaxWidth().height(40.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
@@ -443,15 +448,6 @@ private fun StatusRow(
                 modifier = Modifier.weight(1f),
             )
         }
-    }
-    if (onClick != null) {
-        Surface(
-            onClick = onClick,
-            color = Color.Transparent,
-            modifier = Modifier.fillMaxWidth(),
-        ) { content() }
-    } else {
-        content()
     }
 }
 

@@ -89,8 +89,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import org.mkvforge.mobile.data.FileBrowser
 import org.mkvforge.mobile.job.JobManager
 import org.mkvforge.mobile.job.JobStatus
@@ -168,7 +170,12 @@ private fun AppShell(viewModel: AppViewModel) {
     var settingsTab by rememberSaveable { mutableIntStateOf(SETTINGS_ABOUT_INDEX) }
     var pendingSaveLogText by remember { mutableStateOf<String?>(null) }
     var pendingSaveLogName by remember { mutableStateOf("") }
-    var crashLog by remember { mutableStateOf(CrashLogger.pendingCrash(context)) }
+    var crashLog by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        crashLog = withContext(Dispatchers.IO) {
+            CrashLogger.pendingCrash(context)
+        }
+    }
     var pickerRequest by remember { mutableStateOf<PickerRequest?>(null) }
     var storageAccess by remember { mutableStateOf(FileBrowser.hasStorageAccess(context)) }
     var hiddenLiveJobId by rememberSaveable { mutableStateOf<String?>(null) }

@@ -105,18 +105,29 @@ object CrashLogger {
             val candidate = reasons.firstOrNull { info ->
                 info.reason == android.app.ApplicationExitInfo.REASON_CRASH ||
                     info.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE ||
-                    info.reason == android.app.ApplicationExitInfo.REASON_ANR
+                    info.reason == android.app.ApplicationExitInfo.REASON_ANR ||
+                    info.reason == android.app.ApplicationExitInfo.REASON_SIGNALED
             }
             if (candidate == null) return null
             if (lastShown != null && candidate.timestamp <= lastShown) return null
             val trace = candidate.traceInputStream?.use { stream ->
-                stream.bufferedReader(Charsets.UTF_8).readText()
+                val reader = stream.bufferedReader(Charsets.UTF_8)
+                val buffer = StringBuilder()
+                val chunk = CharArray(8192)
+                while (buffer.length < MAX_CHARS) {
+                    val wanted = minOf(chunk.size, MAX_CHARS - buffer.length)
+                    val read = reader.read(chunk, 0, wanted)
+                    if (read < 0) break
+                    buffer.append(chunk, 0, read)
+                }
+                buffer.toString()
             }
             if (trace.isNullOrBlank()) return null
             val reasonName = when (candidate.reason) {
                 android.app.ApplicationExitInfo.REASON_CRASH -> "Java crash"
                 android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash"
                 android.app.ApplicationExitInfo.REASON_ANR -> "ANR"
+                android.app.ApplicationExitInfo.REASON_SIGNALED -> "Native crash (signal ${candidate.status})"
                 else -> "Exit reason ${candidate.reason}"
             }
             buildString {

@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.3.7 — Engine card and crash log polish
+
+### Changed
+- **Engine card.** The whole card is now one button that refreshes the engine. Package rows share one height and spacing. The header is larger and bold. Status text now reads `vX.Y.Z - Ready`.
+- **Crash log loading.** The crash log now loads on a background thread, so startup stays responsive. Native signal crashes are also recovered.
+
 ## v2.3.6 — Crash log capture on next launch
 
 ### Fixed
