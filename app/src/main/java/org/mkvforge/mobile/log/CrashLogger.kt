@@ -3,29 +3,27 @@
 
 package org.mkvforge.mobile.log
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import org.mkvforge.mobile.BuildConfig
 import java.io.File
+import java.io.FileOutputStream
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/**
- * Saves the stack trace of an uncaught crash to a private file. The next time the app starts,
- * the app reads that file and shows it in a popup so the user can copy or save it.
- */
 object CrashLogger {
 
     private const val FILE_NAME = "last-crash.txt"
+    private const val SHOWN_MARKER = "last-crash-shown.txt"
     private const val MAX_CHARS = 256 * 1024
 
     @Volatile
     private var installed = false
 
-    /** Replaces the default crash handler. Call once from Application.onCreate. */
     fun install(context: Context) {
         val app = context.applicationContext
         if (installed) return
@@ -51,24 +49,102 @@ object CrashLogger {
             PrintWriter(writer).use { error.printStackTrace(it) }
             append(writer.toString())
         }
+        writeFile(context, FILE_NAME, text.take(MAX_CHARS))
+    }
+
+    fun pendingCrash(context: Context): String? {
         val file = File(context.filesDir, FILE_NAME)
-        val temp = File(context.filesDir, "$FILE_NAME.tmp")
-        temp.writeText(text.take(MAX_CHARS))
-        if (!temp.renameTo(file)) {
-            file.writeText(text.take(MAX_CHARS))
-            temp.delete()
+        if (file.isFile) {
+            val text = runCatching { file.readText().takeIf { it.isNotBlank() } }.getOrNull()
+            if (text != null) return text
+        }
+        val grabbed = grabSystemCrash(context)
+        if (grabbed != null) {
+            writeFile(context, FILE_NAME, grabbed.take(MAX_CHARS))
+            return grabbed.take(MAX_CHARS)
+        }
+        return null
+    }
+
+    fun clear(context: Context) {
+        runCatching { File(context.filesDir, FILE_NAME).delete() }
+        runCatching {
+            val ts = lastSystemCrashTimestamp(context)
+            if (ts != null) File(context.filesDir, SHOWN_MARKER).writeText(ts.toString())
         }
     }
 
-    /** Returns the last saved crash log, or null when there is no crash to show. */
-    fun pendingCrash(context: Context): String? {
-        val file = File(context.filesDir, FILE_NAME)
-        if (!file.isFile) return null
-        return runCatching { file.readText().takeIf { it.isNotBlank() } }.getOrNull()
+    private fun writeFile(context: Context, name: String, text: String) {
+        val file = File(context.filesDir, name)
+        val temp = File(context.filesDir, "$name.tmp")
+        runCatching {
+            FileOutputStream(temp).use { out ->
+                out.write(text.toByteArray(Charsets.UTF_8))
+                out.flush()
+                out.fd.sync()
+            }
+            if (!temp.renameTo(file)) {
+                FileOutputStream(file).use { out ->
+                    out.write(text.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                    out.fd.sync()
+                }
+                temp.delete()
+            }
+        }.onFailure {
+            runCatching { file.writeText(text) }
+        }
     }
 
-    /** Deletes the saved crash log after the user closes the popup. */
-    fun clear(context: Context) {
-        runCatching { File(context.filesDir, FILE_NAME).delete() }
+    private fun grabSystemCrash(context: Context): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return null
+            val reasons = am.getHistoricalProcessExitReasons(null, 0, 0)
+            val lastShown = runCatching { File(context.filesDir, SHOWN_MARKER).readText().toLongOrNull() }.getOrNull()
+            val candidate = reasons.firstOrNull { info ->
+                info.reason == android.app.ApplicationExitInfo.REASON_CRASH ||
+                    info.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE ||
+                    info.reason == android.app.ApplicationExitInfo.REASON_ANR
+            }
+            if (candidate == null) return null
+            if (lastShown != null && candidate.timestamp <= lastShown) return null
+            val trace = candidate.traceInputStream?.use { stream ->
+                stream.bufferedReader(Charsets.UTF_8).readText()
+            }
+            if (trace.isNullOrBlank()) return null
+            val reasonName = when (candidate.reason) {
+                android.app.ApplicationExitInfo.REASON_CRASH -> "Java crash"
+                android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "Native crash"
+                android.app.ApplicationExitInfo.REASON_ANR -> "ANR"
+                else -> "Exit reason ${candidate.reason}"
+            }
+            buildString {
+                appendLine("=== MKV Forge crash report (system) ===")
+                appendLine("Time: ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(candidate.timestamp))}")
+                appendLine("App: v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE})")
+                appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+                appendLine("Android: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})")
+                appendLine("ABI: ${Build.SUPPORTED_ABIS.joinToString()}")
+                appendLine("Reason: $reasonName")
+                candidate.description?.takeIf { it.isNotBlank() }?.let { appendLine("Description: $it") }
+                appendLine("PID: ${candidate.pid}")
+                appendLine("==============================")
+                append(trace)
+            }
+        }.getOrNull()
+    }
+
+    private fun lastSystemCrashTimestamp(context: Context): Long? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        return runCatching {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return null
+            val reasons = am.getHistoricalProcessExitReasons(null, 0, 0)
+            reasons.firstOrNull { info ->
+                info.reason == android.app.ApplicationExitInfo.REASON_CRASH ||
+                    info.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE ||
+                    info.reason == android.app.ApplicationExitInfo.REASON_ANR
+            }?.timestamp
+        }.getOrNull()
     }
 }

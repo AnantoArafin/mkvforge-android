@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.3.6 — Crash log capture on next launch
+
+### Fixed
+- **Crash log on next launch.** A crash while loading a file on the Inspect tab is now saved, including native crashes that never reach the Java handler, so the crash popup shows it on the next start.
+- **Inspect error handling.** `inspectUri` now catches all throwables, saves the crash report with context, and shows the error instead of leaving no log.
+- **Crash log writes.** Crash log files are now flushed and synced to disk before rename, so a sudden process death does not lose the log.
+- **No repeat reports.** After a crash log is shown and closed, the same system crash is not reported again.
+
 ## v2.3.5 — MediaInfo checks the Android library
 
 ### Changed

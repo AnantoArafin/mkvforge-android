@@ -11,6 +11,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -40,6 +41,7 @@ import org.mkvforge.mobile.job.JobManager
 import org.mkvforge.mobile.job.JobStatus
 import org.mkvforge.mobile.job.JobRequest
 import org.mkvforge.mobile.log.AppLog
+import org.mkvforge.mobile.log.CrashLogger
 import org.mkvforge.mobile.model.AttachmentDraft
 import org.mkvforge.mobile.model.ChapterDraft
 import org.mkvforge.mobile.model.ExtraFileDraft
@@ -1498,9 +1500,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val staged = stager.stage(uri, meta)
                 AppLog.log("Import", "Staged ${staged.name} from Inspect")
                 loadSharedFile(staged.path, staged.name, staged.sizeBytes, action = "Inspected")
-            } catch (e: Exception) {
-                AppLog.log("Import", "Inspect import failed: ${e.message}")
+            } catch (e: Throwable) {
+                if (e !is CancellationException) {
+                    // Save the crash so it can be shown on the next launch, even when the
+                    // failure comes from native code that would otherwise leave no log.
+                    runCatching { CrashLogger.saveCrash(getApplication(), "inspect", e) }
+                }
+                AppLog.log("Import", "Inspect import failed: ${e.javaClass.simpleName}: ${e.message}")
                 _inspect.value = InspectUiState(error = e.message ?: "Could not inspect this file.")
+                if (e is CancellationException) throw e
             }
         }
     }
