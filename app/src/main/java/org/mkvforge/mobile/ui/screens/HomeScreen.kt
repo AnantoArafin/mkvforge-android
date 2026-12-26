@@ -473,7 +473,7 @@ private fun TipCard() {
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxWidth(),
@@ -502,17 +502,16 @@ private fun TipCard() {
                     }
                 }
             }
-            Spacer(Modifier.height(8.dp))
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.align(Alignment.TopEnd),
+                horizontalArrangement = Arrangement.End,
             ) {
                 repeat(tips.size) { index ->
                     val selected = pagerState.currentPage == index
                     Box(
                         modifier = Modifier
-                            .padding(horizontal = 3.dp)
-                            .size(if (selected) 7.dp else 5.dp)
+                            .padding(horizontal = 2.dp)
+                            .size(if (selected) 5.dp else 3.dp)
                             .clip(CircleShape)
                             .background(
                                 if (selected) MaterialTheme.colorScheme.primary

@@ -331,38 +331,7 @@ object JobManager {
                 return
             }
 
-            val saved = mutableListOf<String>()
-            items.forEachIndexed { index, item ->
-                updateRunning(id, detail = "Saving ${item.name} (${index + 1}/${items.size})…")
-                val source = File(item.sourcePath)
-                if (tree != null) {
-                    val document = tree.createFile(item.mimeType, item.name)
-                        ?: throw IllegalStateException("Could not create ${item.name} in the destination folder.")
-                    try {
-                        val output = appContext.contentResolver.openOutputStream(document.uri, "w")
-                            ?: throw IllegalStateException("Could not open ${item.name} for writing.")
-                        source.inputStream().buffered(256 * 1024).use { input ->
-                            output.use { sink -> input.copyTo(sink, 256 * 1024) }
-                        }
-                    } catch (e: Exception) {
-                        runCatching { document.delete() }
-                        throw e
-                    }
-                    saved += item.name
-                } else {
-                    val directory = folder ?: throw IllegalStateException(destinationError)
-                    val target = uniqueTarget(directory, item.name)
-                    try {
-                        source.inputStream().buffered(256 * 1024).use { input ->
-                            FileOutputStream(target).buffered(256 * 1024).use { sink -> input.copyTo(sink, 256 * 1024) }
-                        }
-                    } catch (e: Exception) {
-                        runCatching { target.delete() }
-                        throw e
-                    }
-                    saved += target.name
-                }
-            }
+            val saved = copyItems(id, items, tree, folder, destinationError)
 
             cleanup(tempDir)
             AppLog.log("Job", "Saved ${saved.size} file(s): ${saved.joinToString()}")
@@ -390,6 +359,49 @@ object JobManager {
             }
             if (wakeLock != null) runCatching { if (wakeLock.isHeld) wakeLock.release() }
         }
+    }
+
+    /** Copies the produced files to the user's destination folder. Throws on failure. */
+    private fun copyItems(
+        id: String,
+        items: List<CopyItem>,
+        tree: DocumentFile?,
+        folder: File?,
+        destinationError: String,
+    ): List<String> {
+        val saved = mutableListOf<String>()
+        items.forEachIndexed { index, item ->
+            updateRunning(id, detail = "Saving ${item.name} (${index + 1}/${items.size})…")
+            val source = File(item.sourcePath)
+            if (tree != null) {
+                val document = tree.createFile(item.mimeType, item.name)
+                    ?: throw IllegalStateException("Could not create ${item.name} in the destination folder.")
+                try {
+                    val output = appContext.contentResolver.openOutputStream(document.uri, "w")
+                        ?: throw IllegalStateException("Could not open ${item.name} for writing.")
+                    source.inputStream().buffered(256 * 1024).use { input ->
+                        output.use { sink -> input.copyTo(sink, 256 * 1024) }
+                    }
+                } catch (e: Exception) {
+                    runCatching { document.delete() }
+                    throw e
+                }
+                saved += item.name
+            } else {
+                val directory = folder ?: throw IllegalStateException(destinationError)
+                val target = uniqueTarget(directory, item.name)
+                try {
+                    source.inputStream().buffered(256 * 1024).use { input ->
+                        FileOutputStream(target).buffered(256 * 1024).use { sink -> input.copyTo(sink, 256 * 1024) }
+                    }
+                } catch (e: Exception) {
+                    runCatching { target.delete() }
+                    throw e
+                }
+                saved += target.name
+            }
+        }
+        return saved
     }
 
     private fun cleanup(dir: File) {

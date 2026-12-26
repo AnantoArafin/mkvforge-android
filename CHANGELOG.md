@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.3.11 — Code simplification, stable FFmpeg check, tip card polish
+
+### Changed
+- **Code simplification.** The file-saving loop in the job runner is now a separate helper. Command builders now return raw paths; preview formatting applies display names separately.
+- **FFmpeg update check.** Pre-release FFmpeg tags (such as n9.2-dev) are ignored, so the app no longer reports a false update.
+- **Tip card.** The tip card dots now sit at the top right and are smaller.
+
 ## v2.3.10 — MediaInfo availability and core update check fix
 
 ### Fixed
