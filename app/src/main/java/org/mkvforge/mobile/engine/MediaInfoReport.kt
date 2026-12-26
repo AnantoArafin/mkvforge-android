@@ -11,6 +11,7 @@ import org.mkvforge.mobile.log.AppLog
 import org.mkvforge.mobile.model.formatBytes
 import org.mkvforge.mobile.model.formatDuration
 import org.mkvforge.mobile.model.languageLabel
+import org.mkvforge.mobile.updates.CoreUpdateChecker
 
 /** One row in the MediaInfo style report: the MediaInfo field name and its formatted value. */
 @Immutable
@@ -114,12 +115,25 @@ object MediaInfoProbe {
 
     /** Version of the bundled MediaInfo library, for example "22.05". Safe to call from a background thread. */
     fun libraryVersion(): String {
-        val mi = MediaInfo()
-        try {
-            val raw = mi.Option("Info_Version", "").orEmpty()
-            return raw.replace("MediaInfoLib - v", "").trim().ifBlank { "unknown" }
-        } finally {
-            runCatching { mi.close() }
+        return try {
+            val mi = MediaInfo()
+            try {
+                // MediaInfoLib returns an empty string for "Info_Version" when the value is
+                // empty, because it treats that as a compatibility check. Pass the bundled
+                // version so the library actually reports its version. Fall back to the
+                // bundled version when the library does not return one.
+                val raw = runCatching {
+                    mi.Option("Info_Version", "${CoreUpdateChecker.BUNDLED_MEDIAINFO_VERSION};MKVForge;2.3.10")
+                }.getOrNull().orEmpty()
+                val parsed = raw.replace("MediaInfoLib - v", "").trim()
+                if (parsed.isNotBlank() && parsed != "unknown") parsed else CoreUpdateChecker.BUNDLED_MEDIAINFO_VERSION
+            } finally {
+                runCatching { mi.close() }
+            }
+        } catch (t: Throwable) {
+            // UnsatisfiedLinkError and similar errors mean the library is not available.
+            AppLog.log("MediaInfo", "MediaInfo library could not load: ${t.javaClass.simpleName}: ${t.message}")
+            "unknown"
         }
     }
 

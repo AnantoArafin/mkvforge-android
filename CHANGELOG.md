@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.3.10 — MediaInfo availability and core update check fix
+
+### Fixed
+- **MediaInfo availability.** MediaInfo no longer shows as unavailable on devices where the native library loads. The library version is now read correctly.
+- **Core update check.** The core-packages update check no longer times out on slow networks, and FFmpeg/MediaInfo tag versions are parsed correctly.
+- **Inspect details.** The Inspect banner now distinguishes a file MediaInfo could not read from a device without MediaInfo.
+
 ## v2.3.9 — Selectable app-update installers
 
 ### Added

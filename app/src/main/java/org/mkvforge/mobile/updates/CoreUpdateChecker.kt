@@ -83,8 +83,7 @@ object CoreUpdateChecker {
         var best: String? = null
         for (index in 0 until array.length()) {
             val name = array.optJSONObject(index)?.optString("name").orEmpty().trim()
-            val version = name.removePrefix("n").removePrefix("N")
-            if (!version.matches(VERSION)) continue
+            val version = VERSION.find(name)?.value ?: continue
             if (best == null || isNewer(version, best)) best = version
         }
         return best
@@ -96,8 +95,7 @@ object CoreUpdateChecker {
         var best: String? = null
         for (index in 0 until array.length()) {
             val name = array.optJSONObject(index)?.optString("name").orEmpty().trim()
-            val version = name.removePrefix("v").removePrefix("V")
-            if (!version.matches(VERSION)) continue
+            val version = VERSION.find(name)?.value ?: continue
             if (best == null || isNewer(version, best)) best = version
         }
         val version = best ?: return null
@@ -107,8 +105,8 @@ object CoreUpdateChecker {
     /** Runs the MediaInfo Android library release check. Call this from a background thread. */
     fun fetchLatestMediaInfo(): String {
         val connection = (URL(MEDIAINFO_TAGS_API).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 2_000
-            readTimeout = 2_000
+            connectTimeout = 10_000
+            readTimeout = 10_000
             setRequestProperty("User-Agent", "MKVForge-Android")
             setRequestProperty("Accept", "application/vnd.github+json")
         }
@@ -125,8 +123,8 @@ object CoreUpdateChecker {
     /** Runs the FFmpeg release check. Call this from a background thread. */
     fun fetchLatestFfmpeg(): String {
         val connection = (URL(FFMPEG_TAGS_API).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 2_000
-            readTimeout = 2_000
+            connectTimeout = 10_000
+            readTimeout = 10_000
             setRequestProperty("User-Agent", "MKVForge-Android")
             setRequestProperty("Accept", "application/vnd.github+json")
         }
@@ -143,8 +141,8 @@ object CoreUpdateChecker {
     /** Runs the network request. Call this from a background thread. */
     fun fetchLatest(): CoreRelease {
         val connection = (URL(TAGS_API).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 2_000
-            readTimeout = 2_000
+            connectTimeout = 10_000
+            readTimeout = 10_000
             setRequestProperty("User-Agent", "MKVForge-Android")
             setRequestProperty("Accept", "application/json")
         }
