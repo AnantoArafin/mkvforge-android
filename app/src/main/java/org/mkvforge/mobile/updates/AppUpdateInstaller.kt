@@ -8,6 +8,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import androidx.core.content.FileProvider
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -151,6 +152,45 @@ object AppUpdateInstaller {
         if (nameVersion == null || nameVersion != expected) {
             error("The downloaded update has an unexpected version (${info.versionName}).")
         }
+    }
+
+    /**
+     * Opens the APK with an external installer app. When [installerPackage] is null, Android
+     * shows the chooser so the user can pick any installed installer, including Shizuku or
+     * Dhizuku based ones. Returns true when an activity was started.
+     */
+    fun installExternal(context: Context, apk: File, installerPackage: String? = null): Boolean {
+        val app = context.applicationContext
+        val uri = FileProvider.getUriForFile(app, "${app.packageName}.fileprovider", apk)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if (installerPackage != null) setPackage(installerPackage)
+        }
+        return runCatching { app.startActivity(intent) }.isSuccess
+    }
+
+    /** True when the Shizuku app is installed. */
+    fun isShizukuInstalled(context: Context): Boolean =
+        runCatching { context.packageManager.getPackageInfo("moe.shizuku.privileged.api", 0) }.isSuccess
+
+    /** True when the Dhizuku app is installed. */
+    fun isDhizukuInstalled(context: Context): Boolean =
+        runCatching { context.packageManager.getPackageInfo("com.rosan.dhizuku", 0) }.isSuccess
+
+    /** Lists installed apps that can install APK files. */
+    fun availableInstallers(context: Context): List<Pair<String, String>> {
+        val app = context.applicationContext
+        val probe = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+            setDataAndType(Uri.parse("content://dummy"), "application/vnd.android.package-archive")
+        }
+        val resolved = app.packageManager.queryIntentActivities(probe, 0)
+        return resolved.mapNotNull { info ->
+            val label = info.loadLabel(app.packageManager).toString()
+            val pkg = info.activityInfo.packageName
+            if (pkg == app.packageName) null else pkg to label
+        }.distinctBy { it.first }.sortedBy { it.second }
     }
 
     /** Starts the Android package installer for the APK. */

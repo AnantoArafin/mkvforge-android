@@ -768,6 +768,7 @@ private fun SettingsRoute(
         onCheckAppUpdates = { viewModel.checkAppUpdates(manual = true) },
         onStartAppUpdate = viewModel::startAppUpdate,
         onSetAutoCheckAppUpdates = viewModel::setAutoCheckAppUpdates,
+        onSetPreferredInstaller = viewModel::setPreferredInstaller,
         onRefreshEngine = viewModel::refreshEngine,
         onRunStressTest = viewModel::runStressTest,
         onEnableDeveloperMode = viewModel::enableDeveloperMode,

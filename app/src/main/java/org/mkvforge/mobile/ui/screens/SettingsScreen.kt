@@ -95,6 +95,7 @@ import org.mkvforge.mobile.model.ThemeMode
 import org.mkvforge.mobile.model.ThemePalette
 import org.mkvforge.mobile.model.formatBytes
 import org.mkvforge.mobile.ui.AppUpdateUiState
+import org.mkvforge.mobile.updates.AppUpdateInstaller
 import org.mkvforge.mobile.ui.CoreUpdateUiState
 import org.mkvforge.mobile.ui.LogRecorderUiState
 import org.mkvforge.mobile.ui.StorageUiState
@@ -163,6 +164,7 @@ fun SettingsScreen(
     onCheckAppUpdates: () -> Unit,
     onStartAppUpdate: () -> Unit,
     onSetAutoCheckAppUpdates: (Boolean) -> Unit,
+    onSetPreferredInstaller: (String?) -> Unit,
     onRefreshEngine: () -> Unit,
     onRunStressTest: () -> Unit,
     onEnableDeveloperMode: () -> Unit,
@@ -239,6 +241,7 @@ fun SettingsScreen(
                             onCheckAppUpdates = onCheckAppUpdates,
                             onStartAppUpdate = onStartAppUpdate,
                             onSetAutoCheckAppUpdates = onSetAutoCheckAppUpdates,
+                            onSetPreferredInstaller = onSetPreferredInstaller,
                             onRefreshEngine = onRefreshEngine,
                             onRunStressTest = onRunStressTest,
                             onEnableDeveloperMode = onEnableDeveloperMode,
@@ -335,6 +338,7 @@ private fun SettingsSectionContent(
     onCheckAppUpdates: () -> Unit,
     onStartAppUpdate: () -> Unit,
     onSetAutoCheckAppUpdates: (Boolean) -> Unit,
+    onSetPreferredInstaller: (String?) -> Unit,
     onRefreshEngine: () -> Unit,
     onRunStressTest: () -> Unit,
     onEnableDeveloperMode: () -> Unit,
@@ -381,6 +385,7 @@ private fun SettingsSectionContent(
             onCheckAppUpdates = onCheckAppUpdates,
             onStartAppUpdate = onStartAppUpdate,
             onSetAutoCheckAppUpdates = onSetAutoCheckAppUpdates,
+            onSetPreferredInstaller = onSetPreferredInstaller,
         )
         4 -> EngineTab(
             engine = engine,
@@ -725,6 +730,7 @@ private fun UpdatesTab(
     onCheckAppUpdates: () -> Unit,
     onStartAppUpdate: () -> Unit,
     onSetAutoCheckAppUpdates: (Boolean) -> Unit,
+    onSetPreferredInstaller: (String?) -> Unit,
 ) {
     val context = LocalContext.current
     WorkbenchCard {
@@ -804,6 +810,59 @@ private fun UpdatesTab(
                 ) {
                     Text("Open the release page")
                 }
+            }
+            // Installer selection
+            val installers = remember { AppUpdateInstaller.availableInstallers(context) }
+            var showInstallerPicker by remember { mutableStateOf(false) }
+            val currentInstallerLabel = when (appUpdate.installerPackage) {
+                null -> "System installer"
+                else -> installers.firstOrNull { it.first == appUpdate.installerPackage }?.second
+                    ?: appUpdate.installerPackage
+            }
+            Text(
+                "Installer: $currentInstallerLabel",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            TextButton(onClick = { showInstallerPicker = true }) {
+                Text("Choose installer")
+            }
+            if (AppUpdateInstaller.isShizukuInstalled(context) || AppUpdateInstaller.isDhizukuInstalled(context)) {
+                Text(
+                    "Shizuku${if (AppUpdateInstaller.isShizukuInstalled(context)) " installed" else ""}" +
+                        " · Dhizuku${if (AppUpdateInstaller.isDhizukuInstalled(context)) " installed" else ""}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (showInstallerPicker) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { showInstallerPicker = false },
+                    title = { Text("Choose installer") },
+                    text = {
+                        Column {
+                            TextButton(onClick = {
+                                onSetPreferredInstaller(null)
+                                showInstallerPicker = false
+                            }) { Text("System installer") }
+                            for ((pkg, label) in installers) {
+                                TextButton(onClick = {
+                                    onSetPreferredInstaller(pkg)
+                                    showInstallerPicker = false
+                                }) { Text(label) }
+                            }
+                            if (installers.isEmpty()) {
+                                Text(
+                                    "No third-party installers found. Install one (for example InstallerX) and it will appear here.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showInstallerPicker = false }) { Text("Close") }
+                    },
+                )
             }
             FilledTonalButton(
                 onClick = onCheckAppUpdates,

@@ -42,6 +42,11 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_APP_UPDATES, true)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_APP_UPDATES, value).apply()
 
+    /** Package name of the preferred external APK installer, or null for the system installer. */
+    var preferredInstallerPackage: String?
+        get() = prefs.getString(KEY_PREFERRED_INSTALLER, null)
+        set(value) = prefs.edit().putString(KEY_PREFERRED_INSTALLER, value).apply()
+
     var lastNotifiedAppVersion: String?
         get() = prefs.getString(KEY_LAST_NOTIFIED_APP_VERSION, null)
         set(value) = prefs.edit().putString(KEY_LAST_NOTIFIED_APP_VERSION, value).apply()
@@ -158,6 +163,7 @@ class AppPreferences(context: Context) {
         private const val KEY_LITE_MODE = "lite_mode"
         private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
         private const val KEY_AUTO_APP_UPDATES = "auto_app_updates"
+        private const val KEY_PREFERRED_INSTALLER = "preferred_installer_package"
         private const val KEY_LAST_NOTIFIED_APP_VERSION = "last_notified_app_version"
         private const val KEY_DEFAULT_FOLDER = "default_folder_enabled"
         private const val KEY_TREE_URI = "destination_tree_uri"

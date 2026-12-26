@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -38,6 +39,8 @@ class ScreenshotTest {
         save("inspect")
 
         rule.onNodeWithContentDescription("Settings").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Updates").performClick()
         rule.waitForIdle()
         save("settings")
     }

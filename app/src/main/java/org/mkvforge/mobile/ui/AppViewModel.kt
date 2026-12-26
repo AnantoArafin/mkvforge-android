@@ -161,6 +161,7 @@ data class AppUpdateUiState(
     val downloadedVersion: String? = null,
     val installError: String? = null,
     val awaitingInstallPermission: Boolean = false,
+    val installerPackage: String? = null,
 )
 
 class AppViewModel(application: Application) : AndroidViewModel(application) {
@@ -250,7 +251,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     val messages = _messages.asSharedFlow()
 
     init {
-        _appUpdate.value = AppUpdateUiState(installAllowed = AppUpdateInstaller.hasInstallPermission(application))
+        _appUpdate.value = AppUpdateUiState(
+            installAllowed = AppUpdateInstaller.hasInstallPermission(application),
+            installerPackage = prefs.preferredInstallerPackage,
+        )
         viewModelScope.launch(Dispatchers.IO) {
             _engine.value = ToolEngine.probe()
         }
@@ -637,6 +641,11 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setPreferredInstaller(packageName: String?) {
+        prefs.preferredInstallerPackage = packageName
+        _appUpdate.update { it.copy(installerPackage = packageName) }
+    }
+
     private fun installUpdate(release: AppRelease, apk: File?) {
         val app = getApplication<Application>()
         val file = apk ?: AppUpdateInstaller.cachedApk(app, release.version, release.apkSize)
@@ -657,7 +666,16 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
-        val opened = runCatching { AppUpdateInstaller.install(app, file) }
+        val installerPackage = _appUpdate.value.installerPackage
+        val opened = if (installerPackage == null) {
+            runCatching { AppUpdateInstaller.install(app, file) }
+        } else {
+            runCatching {
+                if (!AppUpdateInstaller.installExternal(app, file, installerPackage)) {
+                    error("Could not open the selected installer.")
+                }
+            }
+        }
         opened.onSuccess {
             AppLog.log("Updates", "Opened the installer for v${release.version}")
             _appUpdate.update { it.copy(installError = null) }
