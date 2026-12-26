@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.3.12 — MediaInfo reading fix and app-update check hardening
+
+### Fixed
+- **MediaInfo reading.** Inspect now uses the MediaInfo library's Text output directly, with a file-descriptor fallback. Files that previously showed "MediaInfo could not read this file" now show full details on supported devices.
+- **App update check.** The update check now prefers the GitHub release redirect page and falls back to the API, avoiding HTTP 403 rate-limit errors.
+
 ## v2.3.11 — Code simplification, stable FFmpeg check, tip card polish
 
 ### Changed

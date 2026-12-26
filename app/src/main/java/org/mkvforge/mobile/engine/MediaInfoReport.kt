@@ -5,7 +5,7 @@ package org.mkvforge.mobile.engine
 
 import android.os.ParcelFileDescriptor
 import androidx.compose.runtime.Immutable
-import net.mediaarea.mediainfo.lib.MediaInfo
+import net.mediaarea.mediainfo.lib.MediaInfoUtil
 import java.io.File
 import org.mkvforge.mobile.log.AppLog
 import org.mkvforge.mobile.model.formatBytes
@@ -50,64 +50,37 @@ object MediaInfoProbe {
     private val KINDS = listOf("General", "Video", "Audio", "Text", "Other", "Image", "Menu")
     private val ROW = Regex("""^(.*?)\s+:\s?(.*)$""")
 
-    /**
-     * Runs MediaInfo on [path] and returns its text output as sections. Returns null if the
-     * library cannot be loaded or the file cannot be read. Safe to call from a background thread.
+    /** Runs MediaInfo on [path] and returns its text output as sections. Returns null if the
+     *  library cannot be loaded or the file cannot be read. Safe to call from a background thread.
      */
     fun read(path: String, displayName: String): MediaInfoReport? {
         return try {
-            val mi = MediaInfo()
-            try {
-                val openedByPath = mi.Open(path) != 0
-                var opened = openedByPath
-                if (!openedByPath) {
-                    AppLog.log("MediaInfo", "MediaInfo could not open $displayName by path; trying a file descriptor: $path")
-                    opened = runCatching {
-                        ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                            // Detach the descriptor so the native library owns and closes the
-                            // file descriptor. Otherwise fdsan aborts when both sides close it.
-                            val fd = pfd.detachFd()
-                            mi.Open(fd, displayName) != 0
-                        }
-                    }.getOrElse { t ->
-                        AppLog.log("MediaInfo", "MediaInfo file descriptor open failed for $displayName: ${t.javaClass.simpleName}: ${t.message}")
-                        false
+            var text = runCatching { MediaInfoUtil.getMediaInfo(path, "Text") }.getOrNull().orEmpty()
+            if (text.isBlank()) {
+                AppLog.log("MediaInfo", "MediaInfo could not read $displayName by path; trying a file descriptor: $path")
+                text = runCatching {
+                    ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                        val fd = pfd.detachFd()
+                        MediaInfoUtil.getMediaInfo(fd, displayName, "Text")
                     }
+                }.getOrElse { t ->
+                    AppLog.log("MediaInfo", "MediaInfo file descriptor open failed for $displayName: ${t.javaClass.simpleName}: ${t.message}")
+                    ""
                 }
-                if (!opened) {
-                    AppLog.log("MediaInfo", "MediaInfo could not open $displayName; skipping Inform")
-                    return null
-                }
-                // First use the default text view (no Inform option). MediaInfoLib 22.05
-                // returns the same text report as the MediaInfo app with this call.
-                var via = "default"
-                var text = mi.Inform().orEmpty()
-                var report = if (text.isNotBlank()) parse(text, displayName) else MediaInfoReport(emptyList())
-                if (report.sections.isEmpty()) {
-                    // Some MediaInfoLib builds return JSON or nothing by default. Ask for the text view.
-                    for (option in listOf("Text", "General;Text", "Summary")) {
-                        via = "Inform=$option"
-                        mi.Option("Inform", option)
-                        text = mi.Inform().orEmpty()
-                        report = if (text.isBlank()) MediaInfoReport(emptyList()) else parse(text, displayName)
-                        if (report.sections.isNotEmpty()) break
-                    }
-                }
-                if (report.sections.isEmpty()) {
-                    AppLog.log(
-                        "MediaInfo",
-                        "MediaInfo text had no sections for $displayName ($via, ${text.length} chars): ${text.take(160)}",
-                    )
-                    null
-                } else {
-                    AppLog.log("MediaInfo", "Read $displayName with MediaInfo ($via): ${report.sections.size} sections, ${text.length} chars")
-                    report
-                }
-            } finally {
-                runCatching { mi.close() }
+            }
+            if (text.isBlank()) {
+                AppLog.log("MediaInfo", "MediaInfo could not open $displayName; skipping Inform")
+                return null
+            }
+            val report = parse(text, displayName)
+            if (report.sections.isEmpty()) {
+                AppLog.log("MediaInfo", "MediaInfo text had no sections for $displayName (${text.length} chars): ${text.take(160)}")
+                null
+            } else {
+                AppLog.log("MediaInfo", "Read $displayName with MediaInfo: ${report.sections.size} sections, ${text.length} chars")
+                report
             }
         } catch (t: Throwable) {
-            // UnsatisfiedLinkError and similar errors must not stop the Inspect screen.
             AppLog.log("MediaInfo", "MediaInfo could not read $displayName: ${t.javaClass.simpleName}: ${t.message}")
             null
         }
@@ -116,22 +89,10 @@ object MediaInfoProbe {
     /** Version of the bundled MediaInfo library, for example "22.05". Safe to call from a background thread. */
     fun libraryVersion(): String {
         return try {
-            val mi = MediaInfo()
-            try {
-                // MediaInfoLib returns an empty string for "Info_Version" when the value is
-                // empty, because it treats that as a compatibility check. Pass the bundled
-                // version so the library actually reports its version. Fall back to the
-                // bundled version when the library does not return one.
-                val raw = runCatching {
-                    mi.Option("Info_Version", "${CoreUpdateChecker.BUNDLED_MEDIAINFO_VERSION};MKVForge;2.3.10")
-                }.getOrNull().orEmpty()
-                val parsed = raw.replace("MediaInfoLib - v", "").trim()
-                if (parsed.isNotBlank() && parsed != "unknown") parsed else CoreUpdateChecker.BUNDLED_MEDIAINFO_VERSION
-            } finally {
-                runCatching { mi.close() }
-            }
+            val raw = runCatching { MediaInfoUtil.getVersion() }.getOrNull().orEmpty()
+            val parsed = raw.replace("MediaInfoLib - v", "").trim()
+            if (parsed.isNotBlank() && parsed != "unknown") parsed else CoreUpdateChecker.BUNDLED_MEDIAINFO_VERSION
         } catch (t: Throwable) {
-            // UnsatisfiedLinkError and similar errors mean the library is not available.
             AppLog.log("MediaInfo", "MediaInfo library could not load: ${t.javaClass.simpleName}: ${t.message}")
             "unknown"
         }
