@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import org.mkvforge.mobile.engine.EngineStatus
 import org.mkvforge.mobile.job.JobStatus
 import org.mkvforge.mobile.model.RecentFile
@@ -396,16 +400,16 @@ private fun StatusCard(
                 tone = engineTone,
             )
             StatusRow(
-                icon = Icons.Rounded.Movie,
-                label = "FFmpeg",
-                value = ffmpegValue,
-                tone = ffmpegTone,
-            )
-            StatusRow(
                 icon = Icons.Rounded.Info,
                 label = "MediaInfo",
                 value = mediaInfoValue,
                 tone = mediaInfoTone,
+            )
+            StatusRow(
+                icon = Icons.Rounded.Movie,
+                label = "FFmpeg",
+                value = ffmpegValue,
+                tone = ffmpegTone,
             )
         }
     }
@@ -453,39 +457,69 @@ private fun StatusRow(
 
 @Composable
 private fun TipCard() {
-    val tip = remember {
-        val day = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR)
-        HOME_TIPS[day % HOME_TIPS.size]
+    val tips = HOME_TIPS.take(5)
+    val pagerState = rememberPagerState(pageCount = { tips.size })
+    LaunchedEffect(pagerState) {
+        while (true) {
+            delay(4000)
+            if (!pagerState.isScrollInProgress) {
+                val next = (pagerState.currentPage + 1) % tips.size
+                runCatching { pagerState.animateScrollToPage(next) }
+            }
+        }
     }
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Icon(
-                Icons.Rounded.Lightbulb,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "TIP",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    letterSpacing = 1.2.sp,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = tip,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth(),
+            ) { page ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Icon(
+                        Icons.Rounded.Lightbulb,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "TIP",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            letterSpacing = 1.2.sp,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = tips[page],
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                repeat(tips.size) { index ->
+                    val selected = pagerState.currentPage == index
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 3.dp)
+                            .size(if (selected) 7.dp else 5.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.35f),
+                            ),
+                    )
+                }
             }
         }
     }

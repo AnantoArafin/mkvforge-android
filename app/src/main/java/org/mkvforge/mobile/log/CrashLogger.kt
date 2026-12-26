@@ -19,7 +19,7 @@ object CrashLogger {
 
     private const val FILE_NAME = "last-crash.txt"
     private const val SHOWN_MARKER = "last-crash-shown.txt"
-    private const val MAX_CHARS = 256 * 1024
+    private const val MAX_CHARS = 64 * 1024
 
     @Volatile
     private var installed = false
@@ -118,7 +118,10 @@ object CrashLogger {
                     val wanted = minOf(chunk.size, MAX_CHARS - buffer.length)
                     val read = reader.read(chunk, 0, wanted)
                     if (read < 0) break
-                    buffer.append(chunk, 0, read)
+                    for (i in 0 until read) {
+                        val c = chunk[i]
+                        buffer.append(if (c == '\u0000') ' ' else if (c == '\n' || c == '\r' || c == '\t' || !c.isISOControl()) c else ' ')
+                    }
                 }
                 buffer.toString()
             }
@@ -154,7 +157,8 @@ object CrashLogger {
             reasons.firstOrNull { info ->
                 info.reason == android.app.ApplicationExitInfo.REASON_CRASH ||
                     info.reason == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE ||
-                    info.reason == android.app.ApplicationExitInfo.REASON_ANR
+                    info.reason == android.app.ApplicationExitInfo.REASON_ANR ||
+                    info.reason == android.app.ApplicationExitInfo.REASON_SIGNALED
             }?.timestamp
         }.getOrNull()
     }

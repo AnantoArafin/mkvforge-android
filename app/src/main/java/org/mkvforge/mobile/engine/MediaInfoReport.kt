@@ -63,7 +63,10 @@ object MediaInfoProbe {
                     AppLog.log("MediaInfo", "MediaInfo could not open $displayName by path; trying a file descriptor: $path")
                     opened = runCatching {
                         ParcelFileDescriptor.open(File(path), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                            mi.Open(pfd.fd, displayName) != 0
+                            // Detach the descriptor so the native library owns and closes the
+                            // file descriptor. Otherwise fdsan aborts when both sides close it.
+                            val fd = pfd.detachFd()
+                            mi.Open(fd, displayName) != 0
                         }
                     }.getOrElse { t ->
                         AppLog.log("MediaInfo", "MediaInfo file descriptor open failed for $displayName: ${t.javaClass.simpleName}: ${t.message}")

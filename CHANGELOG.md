@@ -1,5 +1,14 @@
 # Changelog
 
+## v2.3.8 — Tip carousel and Inspect crash fix
+
+### Fixed
+- **Inspect crash.** MediaInfo no longer closes a file descriptor owned by Android, which caused a native SIGABRT when loading a file on Inspect.
+- **Crash log size.** Crash logs are capped at 64 KB and cleaned of control characters, so they load faster.
+
+### Changed
+- **Tip card.** Tips now scroll automatically and manually, with dots showing progress.
+
 ## v2.3.7 — Engine card and crash log polish
 
 ### Changed
