@@ -23,7 +23,6 @@ Create, inspect, extract and edit Matroska files on Android.
 
 ![Home screen](docs/images/home.png)
 ![Lab workspace](docs/images/lab.png)
-![Lab track list](docs/images/lab-tracks.png)
 ![Inspect view](docs/images/inspect.png)
 ![Settings screen](docs/images/settings.png)
 
