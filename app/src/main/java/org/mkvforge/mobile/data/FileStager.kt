@@ -85,6 +85,7 @@ class FileStager(private val context: Context) {
             resolver.openInputStream(uri) ?: throw IllegalStateException("Cannot open the selected file.")
         }
         var copied = 0L
+        var lastPercent = -1
         try {
             input.use { source ->
                 part.outputStream().buffered(256 * 1024).use { sink ->
@@ -94,7 +95,16 @@ class FileStager(private val context: Context) {
                         if (read < 0) break
                         sink.write(buffer, 0, read)
                         copied += read
-                        if (total != null) onProgress?.invoke((copied.toFloat() / total.toFloat()).coerceIn(0f, 1f))
+                        if (total != null) {
+                            val fraction = (copied.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                            val percent = (fraction * 100).toInt()
+                            // Report at most 100 times per file, not once per buffer chunk. A large
+                            // file would otherwise send thousands of UI updates and cause lags.
+                            if (percent != lastPercent) {
+                                lastPercent = percent
+                                onProgress?.invoke(fraction)
+                            }
+                        }
                     }
                 }
             }

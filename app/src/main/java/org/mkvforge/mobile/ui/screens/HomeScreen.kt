@@ -77,6 +77,7 @@ import org.mkvforge.mobile.ui.components.MiniStat
 import org.mkvforge.mobile.ui.components.ScreenHorizontalPadding
 import org.mkvforge.mobile.ui.components.SectionHeader
 import org.mkvforge.mobile.ui.components.SoftIconButton
+import org.mkvforge.mobile.ui.theme.LocalLiteMode
 import org.mkvforge.mobile.ui.theme.Tangerine
 
 private val ENGINE_VERSION_REGEX = Regex("v?([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)")
@@ -459,7 +460,10 @@ private fun StatusRow(
 private fun TipCard() {
     val tips = HOME_TIPS.take(5)
     val pagerState = rememberPagerState(pageCount = { tips.size })
-    LaunchedEffect(pagerState) {
+    val lite = LocalLiteMode.current
+    LaunchedEffect(pagerState, lite) {
+        // Lite mode turns off the automatic tip animation.
+        if (lite) return@LaunchedEffect
         while (true) {
             delay(4000)
             if (!pagerState.isScrollInProgress) {

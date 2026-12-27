@@ -20,10 +20,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -44,7 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -104,6 +105,7 @@ fun JobResultScreen(
         failed -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.secondary
     }
+    val logLines = remember(fullLog) { fullLog.lineSequence().filter { it.isNotBlank() }.toList() }
     var copied by remember { mutableStateOf(false) }
 
     Surface(
@@ -203,22 +205,22 @@ fun JobResultScreen(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                Column(
+                LazyColumn(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
                         .padding(12.dp),
                 ) {
-                    if (fullLog.isBlank()) {
-                        Text(
-                            "No log lines were recorded.",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.5.sp,
-                            color = Color(0xFF93A6B2),
-                        )
+                    if (logLines.isEmpty()) {
+                        item {
+                            Text(
+                                "No log lines were recorded.",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF93A6B2),
+                            )
+                        }
                     } else {
-                        fullLog.lineSequence().forEach { line ->
-                            if (line.isBlank()) return@forEach
+                        items(logLines) { line ->
                             val isErrorLine = line.contains("error", ignoreCase = true) ||
                                 line.contains("failed", ignoreCase = true) ||
                                 line.contains("invalid", ignoreCase = true) ||
@@ -286,13 +288,22 @@ fun JobLiveLogScreen(
     onHide: () -> Unit,
 ) {
     val context = LocalContext.current
-    val scrollState = rememberScrollState()
+    val logLines = remember(log) { log.lineSequence().filter { it.isNotBlank() }.toList() }
+    val listState = rememberLazyListState()
     var copied by remember { mutableStateOf(false) }
+    // True while the newest lines are on screen. Only then follow new output.
+    var followTail by remember { mutableStateOf(true) }
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            lastVisible >= info.totalItemsCount - 3
+        }.collect { follow -> followTail = follow }
+    }
     // Follow the log at the bottom, but let the user scroll up to read older lines.
     LaunchedEffect(log) {
-        withFrameNanos { }
-        if (scrollState.maxValue - scrollState.value < 160) {
-            scrollState.scrollTo(scrollState.maxValue)
+        if (followTail && logLines.isNotEmpty()) {
+            listState.scrollToItem(logLines.lastIndex)
         }
     }
     val accent = MaterialTheme.colorScheme.primary
@@ -384,22 +395,23 @@ fun JobLiveLogScreen(
                     .fillMaxWidth()
                     .weight(1f),
             ) {
-                Column(
+                LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(scrollState)
                         .padding(12.dp),
                 ) {
-                    if (log.isBlank()) {
-                        Text(
-                            "Waiting for the tool to write output…",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.5.sp,
-                            color = Color(0xFF93A6B2),
-                        )
+                    if (logLines.isEmpty()) {
+                        item {
+                            Text(
+                                "Waiting for the tool to write output…",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.5.sp,
+                                color = Color(0xFF93A6B2),
+                            )
+                        }
                     } else {
-                        log.lineSequence().forEach { line ->
-                            if (line.isBlank()) return@forEach
+                        items(logLines) { line ->
                             val isErrorLine = line.contains("error", ignoreCase = true) ||
                                 line.contains("failed", ignoreCase = true) ||
                                 line.contains("invalid", ignoreCase = true) ||

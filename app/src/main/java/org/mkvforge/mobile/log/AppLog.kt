@@ -52,11 +52,11 @@ object AppLog {
     }
 
     /** Keywords that indicate an error message and should always be recorded. */
-    private val errorKeywords = listOf("error", "exception", "fail", "crash", "unavailable", "missing", "timeout", "not available")
+    private val ERROR_REGEX = Regex("error|exception|fail|crash|unavailable|missing|timeout|not available", RegexOption.IGNORE_CASE)
 
     /** Adds a line to the log. Safe to call from any thread. */
     fun log(tag: String, message: String) {
-        val isErrorMessage = errorKeywords.any { message.contains(it, ignoreCase = true) }
+        val isErrorMessage = ERROR_REGEX.containsMatchIn(message)
         if (!recording && !isErrorMessage) return
         if (SystemClock.elapsedRealtime() > endAtMillis) {
             recording = false

@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.3.13 — Performance improvements
+
+### Changed
+- **Faster import.** Import progress now updates in 1% steps instead of every copied chunk. Large files no longer freeze the screen.
+- **Lighter job log.** The live log keeps only the newest lines and updates only when new output arrives. The log panel now draws only the lines on screen, so long logs scroll smoothly.
+- **Quieter notifications.** The running-job notification updates at most twice per second.
+- **Less background work.** The command preview is built only when the Output tab is open. The tip card does not auto-scroll in Lite mode. Error checking uses one pattern instead of a list.
+
 ## v2.3.12 — MediaInfo reading fix and app-update check hardening
 
 ### Fixed
