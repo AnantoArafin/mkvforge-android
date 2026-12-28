@@ -36,16 +36,14 @@ object CommandBuilder {
     fun buildMuxCommand(
         draft: MuxDraft,
         outputPath: String,
-        displayPaths: Map<String, String>? = null,
         chaptersXmlToken: String? = null,
         dropChapters: Boolean = false,
     ): List<String> {
-        fun shown(path: String): String = displayPaths?.get(path) ?: path
         val args = mutableListOf<String>()
 
         // ---- Global output options ----
         args += "--output"
-        args += shown(outputPath)
+        args += outputPath
         draft.title.trim().takeIf { it.isNotEmpty() }?.let {
             args += "--title"
             args += it
@@ -56,21 +54,21 @@ object CommandBuilder {
             when {
                 chaptersXmlToken != null -> {
                     args += "--chapters"
-                    args += shown(chaptersXmlToken)
+                    args += chaptersXmlToken
                 }
                 draft.chapterFile != null -> {
                     args += "--chapters"
-                    args += shown(draft.chapterFile.path)
+                    args += draft.chapterFile.path
                 }
             }
         }
         draft.tagsFile?.let {
             args += "--global-tags"
-            args += shown(it.path)
+            args += it.path
         }
         for (attachment in draft.attachments) {
             args += "--attach-file"
-            args += shown(attachment.path)
+            args += attachment.path
         }
         if (draft.resolvedContainer == ContainerFormat.WEBM) args += "--webm"
 
@@ -134,7 +132,7 @@ object CommandBuilder {
                     args += "${track.trackId}:${if (track.forcedFlag) 1 else 0}"
                 }
             }
-            args += shown(source.path)
+            args += source.path
         }
         return args
     }
@@ -185,7 +183,6 @@ object CommandBuilder {
         val args = buildMuxCommand(
             draft = draft,
             outputPath = "__preview_output__",
-            displayPaths = maps,
             chaptersXmlToken = if (draft.chaptersDirty) "__preview_chapters__" else null,
             dropChapters = draft.chaptersDirty && draft.chapterFile == null,
         )
@@ -347,13 +344,12 @@ object CommandBuilder {
         sourcePath: String,
         outputs: List<ExtractOutput>,
         outputDir: String? = null,
-        displayPaths: Map<String, String>? = null,
     ): List<String> {
         fun target(output: ExtractOutput): String {
             if (outputDir != null) return "$outputDir/${output.displayName}"
-            return displayPaths?.get(output.displayName) ?: output.displayName
+            return output.displayName
         }
-        val args = mutableListOf(displayPaths?.get(sourcePath) ?: sourcePath)
+        val args = mutableListOf(sourcePath)
         var currentMode: ExtractMode? = null
         for (output in outputs) {
             if (output.mode != currentMode) {
@@ -377,7 +373,7 @@ object CommandBuilder {
         val maps = LinkedHashMap<String, String>()
         maps[sourcePath] = sourceName
         for (output in outputs) maps[output.displayName] = "$destinationLabel/${output.displayName}"
-        val args = buildExtractCommand(sourcePath, outputs, null, maps)
+        val args = buildExtractCommand(sourcePath, outputs, null)
         return formatCommand(MKVEXTRACT, args, maps)
     }
 
@@ -392,11 +388,9 @@ object CommandBuilder {
     fun buildPropEditCommand(
         draft: EditDraft,
         chaptersXmlPath: String? = null,
-        displayPaths: Map<String, String>? = null,
         extraArgs: String = "",
     ): List<String> {
-        fun shown(path: String): String = displayPaths?.get(path) ?: path
-        val args = mutableListOf(shown(draft.sourcePath))
+        val args = mutableListOf(draft.sourcePath)
 
         if (draft.titleChanged) {
             args += "--edit"
@@ -441,7 +435,7 @@ object CommandBuilder {
 
         if (chaptersXmlPath != null) {
             args += "--chapters"
-            args += if (chaptersXmlPath.isEmpty()) "" else shown(chaptersXmlPath)
+            args += if (chaptersXmlPath.isEmpty()) "" else chaptersXmlPath
         }
 
         args += tokenizeArgs(extraArgs)
@@ -458,7 +452,7 @@ object CommandBuilder {
         maps[draft.sourcePath] = "${draft.sourceName} (working copy)"
         if (chaptersXmlPath != null && chaptersXmlPath.isNotEmpty()) maps[chaptersXmlPath] = "chapters.xml"
         maps["__xml__"] = "chapters.xml"
-        val args = buildPropEditCommand(draft, chaptersXmlPath, maps, extraArgs)
+        val args = buildPropEditCommand(draft, chaptersXmlPath, extraArgs)
         return formatCommand(MKVPROPEDIT, args, maps)
     }
 

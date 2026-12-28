@@ -111,6 +111,10 @@ object JobManager {
     val liveLog: StateFlow<String> = _liveLog.asStateFlow()
     private const val LIVE_LOG_REFRESH_MS = 150L
 
+    /** Only the newest lines are copied to the live log window, so long jobs stay fast. */
+    private const val LIVE_LOG_LINES = 300
+    private const val MAX_LOG_LINES = 4000
+
     private var job: Job? = null
     @Volatile private var activeProcess: Process? = null
     @Volatile private var cancelRequested = false
@@ -163,7 +167,8 @@ object JobManager {
     private fun execute(id: String, request: JobRequest) {
         val started = System.currentTimeMillis()
         val tempDir = File(appContext.cacheDir, "jobs/$id").apply { mkdirs() }
-        val log = mutableListOf<String>()
+        // Bounded queue: old lines drop off, so the tail stays current during long jobs.
+        val log = ArrayDeque<String>()
         val title = request.title.ifBlank { request.kind.label }
 
         // Keep the CPU and the tool process running while the screen is off.
@@ -175,20 +180,34 @@ object JobManager {
             }
         }.getOrNull()
 
+        var logLineCount = 0
+
         fun appendLog(line: String) {
             synchronized(log) {
-                if (log.size < 4000) log += line
+                if (log.size >= MAX_LOG_LINES) log.removeFirst()
+                log.addLast(line)
+                logLineCount++
             }
         }
 
         fun fullLog(): String = synchronized(log) { log.joinToString("\n") }
 
-        // Copy the log to the live state a few times per second while this job runs.
+        fun liveLogTail(): String = synchronized(log) {
+            val from = (log.size - LIVE_LOG_LINES).coerceAtLeast(0)
+            log.subList(from, log.size).joinToString("\n")
+        }
+
+        // Copy the log tail to the live state only when it changed, a few times per second.
         val liveLogTicker = scope.launch {
+            var lastLineCount = -1
             while (isActive) {
                 val current = _status.value
                 if (current !is JobStatus.Running || current.id != id) break
-                _liveLog.value = fullLog()
+                val lineCount = synchronized(log) { logLineCount }
+                if (lineCount != lastLineCount) {
+                    lastLineCount = lineCount
+                    _liveLog.value = liveLogTail()
+                }
                 delay(LIVE_LOG_REFRESH_MS)
             }
         }
@@ -331,38 +350,7 @@ object JobManager {
                 return
             }
 
-            val saved = mutableListOf<String>()
-            items.forEachIndexed { index, item ->
-                updateRunning(id, detail = "Saving ${item.name} (${index + 1}/${items.size})…")
-                val source = File(item.sourcePath)
-                if (tree != null) {
-                    val document = tree.createFile(item.mimeType, item.name)
-                        ?: throw IllegalStateException("Could not create ${item.name} in the destination folder.")
-                    try {
-                        val output = appContext.contentResolver.openOutputStream(document.uri, "w")
-                            ?: throw IllegalStateException("Could not open ${item.name} for writing.")
-                        source.inputStream().buffered(256 * 1024).use { input ->
-                            output.use { sink -> input.copyTo(sink, 256 * 1024) }
-                        }
-                    } catch (e: Exception) {
-                        runCatching { document.delete() }
-                        throw e
-                    }
-                    saved += item.name
-                } else {
-                    val directory = folder ?: throw IllegalStateException(destinationError)
-                    val target = uniqueTarget(directory, item.name)
-                    try {
-                        source.inputStream().buffered(256 * 1024).use { input ->
-                            FileOutputStream(target).buffered(256 * 1024).use { sink -> input.copyTo(sink, 256 * 1024) }
-                        }
-                    } catch (e: Exception) {
-                        runCatching { target.delete() }
-                        throw e
-                    }
-                    saved += target.name
-                }
-            }
+            val saved = copyItems(id, items, tree, folder, destinationError)
 
             cleanup(tempDir)
             AppLog.log("Job", "Saved ${saved.size} file(s): ${saved.joinToString()}")
@@ -386,10 +374,53 @@ object JobManager {
             liveLogTicker.cancel()
             val lastStatus = _status.value
             if (lastStatus !is JobStatus.Running || lastStatus.id == id) {
-                _liveLog.value = fullLog()
+                _liveLog.value = liveLogTail()
             }
             if (wakeLock != null) runCatching { if (wakeLock.isHeld) wakeLock.release() }
         }
+    }
+
+    /** Copies the produced files to the user's destination folder. Throws on failure. */
+    private fun copyItems(
+        id: String,
+        items: List<CopyItem>,
+        tree: DocumentFile?,
+        folder: File?,
+        destinationError: String,
+    ): List<String> {
+        val saved = mutableListOf<String>()
+        items.forEachIndexed { index, item ->
+            updateRunning(id, detail = "Saving ${item.name} (${index + 1}/${items.size})…")
+            val source = File(item.sourcePath)
+            if (tree != null) {
+                val document = tree.createFile(item.mimeType, item.name)
+                    ?: throw IllegalStateException("Could not create ${item.name} in the destination folder.")
+                try {
+                    val output = appContext.contentResolver.openOutputStream(document.uri, "w")
+                        ?: throw IllegalStateException("Could not open ${item.name} for writing.")
+                    source.inputStream().buffered(256 * 1024).use { input ->
+                        output.use { sink -> input.copyTo(sink, 256 * 1024) }
+                    }
+                } catch (e: Exception) {
+                    runCatching { document.delete() }
+                    throw e
+                }
+                saved += item.name
+            } else {
+                val directory = folder ?: throw IllegalStateException(destinationError)
+                val target = uniqueTarget(directory, item.name)
+                try {
+                    source.inputStream().buffered(256 * 1024).use { input ->
+                        FileOutputStream(target).buffered(256 * 1024).use { sink -> input.copyTo(sink, 256 * 1024) }
+                    }
+                } catch (e: Exception) {
+                    runCatching { target.delete() }
+                    throw e
+                }
+                saved += target.name
+            }
+        }
+        return saved
     }
 
     private fun cleanup(dir: File) {

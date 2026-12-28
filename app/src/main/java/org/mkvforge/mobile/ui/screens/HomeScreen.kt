@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,9 +56,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import org.mkvforge.mobile.engine.EngineStatus
 import org.mkvforge.mobile.job.JobStatus
 import org.mkvforge.mobile.model.RecentFile
@@ -72,6 +77,7 @@ import org.mkvforge.mobile.ui.components.MiniStat
 import org.mkvforge.mobile.ui.components.ScreenHorizontalPadding
 import org.mkvforge.mobile.ui.components.SectionHeader
 import org.mkvforge.mobile.ui.components.SoftIconButton
+import org.mkvforge.mobile.ui.theme.LocalLiteMode
 import org.mkvforge.mobile.ui.theme.Tangerine
 
 private val ENGINE_VERSION_REGEX = Regex("v?([0-9]+\\.[0-9]+(?:\\.[0-9]+)?)")
@@ -339,7 +345,7 @@ private fun StatusCard(
         else -> MaterialTheme.colorScheme.error
     }
     val engineValue = when {
-        engine.ready -> "Ready · ${version ?: "104.0"}"
+        engine.ready -> "v${version ?: "104.0"} - Ready"
         !engine.checked -> "Checking…"
         else -> "Unavailable"
     }
@@ -349,22 +355,23 @@ private fun StatusCard(
         else -> Tangerine
     }
     val mediaInfoValue = when {
-        engine.mediaInfoVersion != null -> "${engine.mediaInfoVersion} · ready"
+        engine.mediaInfoVersion != null -> "v${engine.mediaInfoVersion} - Ready"
         engine.checked -> "Unavailable"
         else -> "Checking…"
     }
-    val ffmpegVersion = engine.ffmpegVersion?.let { ENGINE_VERSION_REGEX.find(it)?.groupValues?.get(1) ?: "ready" }
+    val ffmpegVersion = engine.ffmpegVersion?.let { ENGINE_VERSION_REGEX.find(it)?.groupValues?.get(1) }
     val ffmpegTone = when {
         engine.ffmpegReady -> MaterialTheme.colorScheme.primary
         engine.checked -> MaterialTheme.colorScheme.error
         else -> Tangerine
     }
     val ffmpegValue = when {
-        engine.ffmpegReady -> "Ready" + (ffmpegVersion?.let { " · $it" } ?: "")
+        engine.ffmpegReady -> ffmpegVersion?.let { "v$it - Ready" } ?: "Ready"
         engine.checked -> "Unavailable"
         else -> "Checking…"
     }
     Surface(
+        onClick = onRefreshEngine,
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
@@ -373,13 +380,15 @@ private fun StatusCard(
             Row(modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
                 Text(
                     text = "Core packages",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = "Status",
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = androidx.compose.ui.text.style.TextAlign.End,
                     modifier = Modifier.weight(1f),
@@ -390,19 +399,18 @@ private fun StatusCard(
                 label = "MKV Tools",
                 value = engineValue,
                 tone = engineTone,
-                onClick = onRefreshEngine,
-            )
-            StatusRow(
-                icon = Icons.Rounded.Movie,
-                label = "FFmpeg",
-                value = ffmpegValue,
-                tone = ffmpegTone,
             )
             StatusRow(
                 icon = Icons.Rounded.Info,
                 label = "MediaInfo",
                 value = mediaInfoValue,
                 tone = mediaInfoTone,
+            )
+            StatusRow(
+                icon = Icons.Rounded.Movie,
+                label = "FFmpeg",
+                value = ffmpegValue,
+                tone = ffmpegTone,
             )
         }
     }
@@ -414,11 +422,13 @@ private fun StatusRow(
     label: String,
     value: String,
     tone: Color,
-    onClick: (() -> Unit)? = null,
 ) {
-    val content: @Composable () -> Unit = {
+    Box(
+        modifier = Modifier.fillMaxWidth().height(40.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
@@ -444,52 +454,75 @@ private fun StatusRow(
             )
         }
     }
-    if (onClick != null) {
-        Surface(
-            onClick = onClick,
-            color = Color.Transparent,
-            modifier = Modifier.fillMaxWidth(),
-        ) { content() }
-    } else {
-        content()
-    }
 }
 
 @Composable
 private fun TipCard() {
-    val tip = remember {
-        val day = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR)
-        HOME_TIPS[day % HOME_TIPS.size]
+    val tips = HOME_TIPS.take(5)
+    val pagerState = rememberPagerState(pageCount = { tips.size })
+    val lite = LocalLiteMode.current
+    LaunchedEffect(pagerState, lite) {
+        // Lite mode turns off the automatic tip animation.
+        if (lite) return@LaunchedEffect
+        while (true) {
+            delay(4000)
+            if (!pagerState.isScrollInProgress) {
+                val next = (pagerState.currentPage + 1) % tips.size
+                runCatching { pagerState.animateScrollToPage(next) }
+            }
+        }
     }
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.secondaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.Top,
-        ) {
-            Icon(
-                Icons.Rounded.Lightbulb,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "TIP",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                    letterSpacing = 1.2.sp,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = tip,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
+        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth(),
+            ) { page ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Icon(
+                        Icons.Rounded.Lightbulb,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "TIP",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            letterSpacing = 1.2.sp,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = tips[page],
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        )
+                    }
+                }
+            }
+            Row(
+                modifier = Modifier.align(Alignment.TopEnd),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                repeat(tips.size) { index ->
+                    val selected = pagerState.currentPage == index
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 2.dp)
+                            .size(if (selected) 5.dp else 3.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.35f),
+                            ),
+                    )
+                }
             }
         }
     }

@@ -205,12 +205,6 @@ fun LabScreen(
     val jobRunning = runningJob != null
     var renameOutputOpen by remember { mutableStateOf(false) }
     val bottomInset = LocalBottomDockInset.current
-    val previewCommand = remember(draft, state.chapters, destinationLabel) {
-        val base = CommandBuilder.previewMuxCommand(draft, if (destinationSet) destinationLabel else "Destination")
-        if (draft.needsFfmpeg) {
-            base + "\n" + CommandBuilder.previewFfmpegCommand(draft, if (destinationSet) destinationLabel else "Destination")
-        } else base
-    }
     val onExtractTab = state.tab == LAB_TAB_EXTRACT
     val dockVisible = when {
         draft.sources.isEmpty() -> false
@@ -311,18 +305,27 @@ fun LabScreen(
                     onCancelJob = onCancelJob,
                     onShowLog = onShowLog,
                 )
-                LAB_TAB_OUTPUT -> LabOutputTab(
-                    draft = draft,
-                    engine = engine,
-                    previewCommand = previewCommand,
-                    runningJob = runningJob,
-                    bottomInset = bottomInset,
-                    onUpdateDraft = onUpdateDraft,
-                    onCopyCommand = onCopyCommand,
-                    onCancelJob = onCancelJob,
-                    onShowLog = onShowLog,
-                    onOpenRename = { renameOutputOpen = true },
-                )
+                LAB_TAB_OUTPUT -> {
+                    // Build the command preview only when the Output tab is visible.
+                    val previewCommand = remember(draft, state.chapters, destinationLabel, destinationSet) {
+                        val base = CommandBuilder.previewMuxCommand(draft, if (destinationSet) destinationLabel else "Destination")
+                        if (draft.needsFfmpeg) {
+                            base + "\n" + CommandBuilder.previewFfmpegCommand(draft, if (destinationSet) destinationLabel else "Destination")
+                        } else base
+                    }
+                    LabOutputTab(
+                        draft = draft,
+                        engine = engine,
+                        previewCommand = previewCommand,
+                        runningJob = runningJob,
+                        bottomInset = bottomInset,
+                        onUpdateDraft = onUpdateDraft,
+                        onCopyCommand = onCopyCommand,
+                        onCancelJob = onCancelJob,
+                        onShowLog = onShowLog,
+                        onOpenRename = { renameOutputOpen = true },
+                    )
+                }
                 else -> LabExtractTab(
                     extract = extract,
                     sources = draft.sources,

@@ -11,6 +11,7 @@ import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
@@ -43,9 +44,16 @@ class JobService : Service() {
         foregroundStarted = true
 
         scope.launch {
+            var lastNotifyAt = 0L
             JobManager.status.collectLatest { status ->
                 if (status is JobStatus.Running) {
-                    updateNotification(buildNotification(status))
+                    // A tool can report progress many times per second. Post at most every 500 ms
+                    // so the notification update does not slow the UI or drain the battery.
+                    val now = SystemClock.elapsedRealtime()
+                    if (lastNotifyAt == 0L || now - lastNotifyAt >= 500L) {
+                        lastNotifyAt = now
+                        updateNotification(buildNotification(status))
+                    }
                 } else {
                     if (foregroundStarted) {
                         ServiceCompat.stopForeground(this@JobService, ServiceCompat.STOP_FOREGROUND_REMOVE)

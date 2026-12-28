@@ -100,12 +100,13 @@ object AppUpdateChecker {
      * has no such limit.
      */
     fun fetchLatest(): AppRelease {
-        val apiError = try {
-            return fetchFromApi()
-        } catch (e: Exception) {
-            e
+        // The redirect page has no rate limit, so prefer it. The API only adds
+        // the APK size and checksum when it is available.
+        val redirect = runCatching { fetchFromRedirect() }.getOrNull()
+        if (redirect != null) {
+            return runCatching { fetchFromApi() }.getOrNull() ?: redirect
         }
-        return fetchFromRedirect() ?: throw apiError
+        return fetchFromApi()
     }
 
     private fun fetchFromApi(): AppRelease {
@@ -129,14 +130,17 @@ object AppUpdateChecker {
         val connection = (URL(RELEASES_PAGE).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 10_000
-            instanceFollowRedirects = false
+            instanceFollowRedirects = true
             setRequestProperty("User-Agent", "MKVForge-Android")
             setRequestProperty("Accept", "text/html")
         }
         try {
             val code = connection.responseCode
-            if (code !in 300..399) return null
-            val tag = parseRedirectTag(connection.getHeaderField("Location")) ?: return null
+            if (code !in 200..399) return null
+            // Followed redirects land on .../releases/tag/<tag>, which carries the version.
+            val tag = parseRedirectTag(connection.url.toString())
+                ?: parseRedirectTag(connection.getHeaderField("Location"))
+                ?: return null
             val version = parseVersion(tag)?.joinToString(".") ?: return null
             return AppRelease(
                 version = version,

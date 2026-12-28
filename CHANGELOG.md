@@ -1,5 +1,65 @@
 # Changelog
 
+## v2.3.13 — Performance improvements
+
+### Changed
+- **Faster import.** Import progress now updates in 1% steps instead of every copied chunk. Large files no longer freeze the screen.
+- **Lighter job log.** The live log keeps only the newest lines and updates only when new output arrives. The log panel now draws only the lines on screen, so long logs scroll smoothly.
+- **Quieter notifications.** The running-job notification updates at most twice per second.
+- **Less background work.** The command preview is built only when the Output tab is open. The tip card does not auto-scroll in Lite mode. Error checking uses one pattern instead of a list.
+
+## v2.3.12 — MediaInfo reading fix and app-update check hardening
+
+### Fixed
+- **MediaInfo reading.** Inspect now uses the MediaInfo library's Text output directly, with a file-descriptor fallback. Files that previously showed "MediaInfo could not read this file" now show full details on supported devices.
+- **App update check.** The update check now prefers the GitHub release redirect page and falls back to the API, avoiding HTTP 403 rate-limit errors.
+
+## v2.3.11 — Code simplification, stable FFmpeg check, tip card polish
+
+### Changed
+- **Code simplification.** The file-saving loop in the job runner is now a separate helper. Command builders now return raw paths; preview formatting applies display names separately.
+- **FFmpeg update check.** Pre-release FFmpeg tags (such as n9.2-dev) are ignored, so the app no longer reports a false update.
+- **Tip card.** The tip card dots now sit at the top right and are smaller.
+
+## v2.3.10 — MediaInfo availability and core update check fix
+
+### Fixed
+- **MediaInfo availability.** MediaInfo no longer shows as unavailable on devices where the native library loads. The library version is now read correctly.
+- **Core update check.** The core-packages update check no longer times out on slow networks, and FFmpeg/MediaInfo tag versions are parsed correctly.
+- **Inspect details.** The Inspect banner now distinguishes a file MediaInfo could not read from a device without MediaInfo.
+
+## v2.3.9 — Selectable app-update installers
+
+### Added
+- **Installer choice.** App updates can now use the system installer, a chosen installed third-party installer, Shizuku, or Dhizuku. The preferred installer is saved and shown in Settings.
+- **File provider.** Update APKs are shared with external installers through a FileProvider.
+
+### Changed
+- **Settings screenshots.** Regenerated the in-app screenshots to match the current UI.
+
+## v2.3.8 — Tip carousel and Inspect crash fix
+
+### Fixed
+- **Inspect crash.** MediaInfo no longer closes a file descriptor owned by Android, which caused a native SIGABRT when loading a file on Inspect.
+- **Crash log size.** Crash logs are capped at 64 KB and cleaned of control characters, so they load faster.
+
+### Changed
+- **Tip card.** Tips now scroll automatically and manually, with dots showing progress.
+
+## v2.3.7 — Engine card and crash log polish
+
+### Changed
+- **Engine card.** The whole card is now one button that refreshes the engine. Package rows share one height and spacing. The header is larger and bold. Status text now reads `vX.Y.Z - Ready`.
+- **Crash log loading.** The crash log now loads on a background thread, so startup stays responsive. Native signal crashes are also recovered.
+
+## v2.3.6 — Crash log capture on next launch
+
+### Fixed
+- **Crash log on next launch.** A crash while loading a file on the Inspect tab is now saved, including native crashes that never reach the Java handler, so the crash popup shows it on the next start.
+- **Inspect error handling.** `inspectUri` now catches all throwables, saves the crash report with context, and shows the error instead of leaving no log.
+- **Crash log writes.** Crash log files are now flushed and synced to disk before rename, so a sudden process death does not lose the log.
+- **No repeat reports.** After a crash log is shown and closed, the same system crash is not reported again.
+
 ## v2.3.5 — MediaInfo checks the Android library
 
 ### Changed

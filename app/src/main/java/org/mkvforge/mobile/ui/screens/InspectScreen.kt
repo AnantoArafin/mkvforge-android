@@ -183,7 +183,12 @@ fun InspectScreen(
                     if (info.errors.isNotEmpty()) Banner(info.errors.joinToString("\n"), isError = true)
                     if (info.warnings.isNotEmpty()) Banner(info.warnings.joinToString("\n"), isWarning = true)
                     if (!report.fromMediaInfo) {
-                        Banner("MediaInfo is not available on this device. These details come from mkvmerge.", isWarning = true)
+                        val message = if (engine.mediaInfoVersion != null) {
+                            "MediaInfo could not read this file. These details come from mkvmerge."
+                        } else {
+                            "MediaInfo is not available on this device. These details come from mkvmerge."
+                        }
+                        Banner(message, isWarning = true)
                     }
                     if (state.convertedWithFfmpeg) {
                         Banner("FFmpeg made a Matroska working copy of this ${info.containerType} file. Lab and Extract use that copy.", isWarning = false)
