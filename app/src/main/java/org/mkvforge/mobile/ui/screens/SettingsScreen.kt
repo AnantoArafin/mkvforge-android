@@ -594,17 +594,19 @@ private fun StorageTab(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(
                     onClick = onClearStaging,
-                    modifier = Modifier.weight(1f).height(46.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp),
                     shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                 ) {
-                    Text("Clear staged files", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Clear staged files", maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                     onClick = onClearCache,
-                    modifier = Modifier.weight(1f).height(46.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp),
                     shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
                 ) {
-                    Text("Clear cache", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Clear cache", maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -684,7 +686,7 @@ private fun NotificationsTab(
             if (!notificationsAllowed) {
                 FilledTonalButton(
                     onClick = onOpenNotificationSettings,
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
                     shape = RoundedCornerShape(16.dp),
                 ) {
                     Text("Open Android notification settings")
@@ -707,7 +709,7 @@ private fun NotificationsTab(
             if (batteryOptimized) {
                 FilledTonalButton(
                     onClick = onDisableBatteryOptimization,
-                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
                     shape = RoundedCornerShape(16.dp),
                 ) {
                     Icon(Icons.Rounded.BatteryChargingFull, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -777,7 +779,7 @@ private fun UpdatesTab(
                 if (cached || appUpdate.apkUrl != null) {
                     FilledTonalButton(
                         onClick = onStartAppUpdate,
-                        modifier = Modifier.fillMaxWidth().height(46.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
                         shape = RoundedCornerShape(16.dp),
                     ) {
                         Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -867,7 +869,7 @@ private fun UpdatesTab(
             FilledTonalButton(
                 onClick = onCheckAppUpdates,
                 enabled = !appUpdate.checking,
-                modifier = Modifier.fillMaxWidth().height(46.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
                 shape = RoundedCornerShape(16.dp),
             ) {
                 Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1189,7 +1191,7 @@ private fun AboutTab(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .heightIn(min = 44.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
                         .combinedClickable(
@@ -1208,7 +1210,7 @@ private fun AboutTab(
                 OutlinedButton(
                     onClick = { showLicenses = true },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1f).height(44.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp),
                 ) {
                     Text("Licenses", maxLines = 1, overflow = TextOverflow.Ellipsis)

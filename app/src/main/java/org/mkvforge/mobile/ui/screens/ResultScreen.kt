@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -252,14 +253,14 @@ fun JobResultScreen(
                         copied = true
                     },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1f).height(46.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp),
                 ) {
                     Text(if (copied) "Copied" else "Copy log", maxLines = 1)
                 }
                 OutlinedButton(
                     onClick = { onSaveLog(fullLog) },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1f).height(46.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp),
                 ) {
                     Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
@@ -442,14 +443,14 @@ fun JobLiveLogScreen(
                         copied = true
                     },
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1f).height(46.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp),
                 ) {
                     Text(if (copied) "Copied" else "Copy log", maxLines = 1)
                 }
                 OutlinedButton(
                     onClick = onHide,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1f).height(46.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp),
                 ) {
                     Text("Hide log", maxLines = 1)
                 }
@@ -458,7 +459,7 @@ fun JobLiveLogScreen(
             OutlinedButton(
                 onClick = onCancel,
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().height(46.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
             ) {
                 Text("Cancel job", color = MaterialTheme.colorScheme.error)
             }

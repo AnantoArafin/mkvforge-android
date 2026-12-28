@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.3.14 — 9:16 screen layout fix
+
+### Fixed
+- **Narrow 9:16 screens.** Screen side padding is smaller on narrow phones (less than 380 dp wide), so text has more room.
+- **Text in buttons.** Buttons now grow in height when the text wraps. Labels are no longer cut off.
+- **Paired buttons.** Paired buttons use less side padding, so their labels fit on one line.
+- **Home summary tiles.** The Home summary tiles are smaller and use less space.
+
 ## v2.3.13 — Performance improvements
 
 ### Changed

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -80,7 +81,9 @@ import org.mkvforge.mobile.ui.theme.Ink
 import org.mkvforge.mobile.ui.theme.Lime
 import org.mkvforge.mobile.ui.theme.Tangerine
 
-val ScreenHorizontalPadding: Dp = 24.dp
+/** Side padding for screen content. Narrow 9:16 phones get less padding so text has more room. */
+val ScreenHorizontalPadding: Dp
+    @Composable get() = if (LocalConfiguration.current.screenWidthDp < 380) 16.dp else 24.dp
 
 /** True on wide screens such as tablets and phones in landscape. */
 val LocalWideLayout = staticCompositionLocalOf { false }
@@ -524,7 +527,7 @@ fun PrimaryActionButton(
 ) {
     Button(
         onClick = onClick,
-        modifier = modifier.height(height),
+        modifier = modifier.heightIn(min = height),
         enabled = enabled,
         shape = RoundedCornerShape(20.dp),
         colors = ButtonDefaults.buttonColors(
@@ -729,11 +732,11 @@ fun MiniStat(
 ) {
     Surface(modifier = modifier, shape = MaterialTheme.shapes.large, color = container, contentColor = content) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = content.copy(alpha = 0.8f))
-            Spacer(Modifier.width(8.dp))
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = content.copy(alpha = 0.8f))
+            Spacer(Modifier.width(6.dp))
             Column {
                 Text(value, style = MaterialTheme.typography.titleSmall, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(label, style = MaterialTheme.typography.labelSmall, color = content.copy(alpha = 0.68f), maxLines = 1, overflow = TextOverflow.Ellipsis)

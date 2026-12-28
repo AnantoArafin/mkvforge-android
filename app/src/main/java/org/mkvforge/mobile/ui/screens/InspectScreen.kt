@@ -8,12 +8,13 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -102,7 +103,7 @@ fun InspectScreen(
                     eyebrow = "File inspector",
                 )
                 Spacer(Modifier.height(12.dp))
-                FilledTonalButton(onClick = onPickFile, shape = RoundedCornerShape(16.dp), modifier = Modifier.height(44.dp)) {
+                FilledTonalButton(onClick = onPickFile, shape = RoundedCornerShape(16.dp), modifier = Modifier.heightIn(min = 44.dp)) {
                     Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(if (state.info == null) "Choose a media file" else "Inspect another file")
@@ -199,8 +200,9 @@ fun InspectScreen(
                         FilledTonalButton(
                             onClick = onToLab,
                             enabled = state.conversionError == null || info.isMatroska,
-                            modifier = Modifier.weight(1f).height(48.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = RoundedCornerShape(16.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
                         ) {
                             Icon(Icons.Rounded.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -209,8 +211,9 @@ fun InspectScreen(
                         OutlinedButton(
                             onClick = onToExtract,
                             enabled = state.conversionError == null || info.isMatroska,
-                            modifier = Modifier.weight(1f).height(48.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = RoundedCornerShape(16.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
                         ) {
                             Icon(Icons.Rounded.CallSplit, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
