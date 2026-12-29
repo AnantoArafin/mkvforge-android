@@ -17,7 +17,7 @@ Gradle never signs a release build. It reads no keystore and no environment vari
 
 ## Toolchain
 
-Gradle 8.13, Android Gradle Plugin 8.13.2, Kotlin 2.2.21, Compose BOM 2025.12.01 (Material 3 1.4.0). The `MaterialExpressiveTheme` wrapper needs Material 3 1.5.0, which needs AGP 9.1 and compileSdk 37, so the app uses the Material 3 1.4.0 color, shape and type tokens.
+Gradle 9.9.4 (through the checked-in wrapper), Android Gradle Plugin 9.5.3, Compose compiler plugin 2.5.0, and Compose BOM 2025.12.01 (Material 3 1.4.0). AGP 9 compiles Kotlin itself, so the app does not apply the standalone Kotlin Android plugin. The `MaterialExpressiveTheme` wrapper requires a newer Material 3/AGP toolchain, so the app currently uses the Material 3 1.4.0 color, shape and type tokens through `MaterialTheme`.
 
 ## FFmpeg rebuild
 
