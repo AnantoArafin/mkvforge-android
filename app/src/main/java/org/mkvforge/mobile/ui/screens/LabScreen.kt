@@ -36,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CallMerge
 import androidx.compose.material.icons.rounded.CallSplit
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -110,8 +111,10 @@ import org.mkvforge.mobile.engine.CommandBuilder
 import org.mkvforge.mobile.engine.EngineStatus
 import org.mkvforge.mobile.engine.Identification
 import org.mkvforge.mobile.job.JobStatus
+import org.mkvforge.mobile.model.AppendMode
 import org.mkvforge.mobile.model.ChapterDraft
 import org.mkvforge.mobile.model.ContainerFormat
+import org.mkvforge.mobile.model.DurationUnit
 import org.mkvforge.mobile.model.ExportFormat
 import org.mkvforge.mobile.model.MuxDraft
 import org.mkvforge.mobile.model.SourceDraft
@@ -182,6 +185,8 @@ fun LabScreen(
     onRemoveTags: () -> Unit,
     onAddAttachments: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
+    onPickTrackTimestamps: (String, Int) -> Unit,
+    onClearTrackTimestamps: (String, Int) -> Unit,
     onUpdateChapter: (Int, (ChapterDraft) -> ChapterDraft) -> Unit,
     onAddChapter: () -> Unit,
     onRemoveChapter: (Int) -> Unit,
@@ -272,6 +277,7 @@ fun LabScreen(
                     runningJob = runningJob,
                     bottomInset = bottomInset,
                     onRemoveSource = onRemoveSource,
+                    onUpdateDraft = onUpdateDraft,
                     onUpdateTrack = onUpdateTrack,
                     onSetAllTracks = onSetAllTracks,
                     onSetAllLabTracks = onSetAllLabTracks,
@@ -285,6 +291,8 @@ fun LabScreen(
                     bottomInset = bottomInset,
                     onUpdateDraft = onUpdateDraft,
                     onUpdateTrack = onUpdateTrack,
+                    onPickTrackTimestamps = onPickTrackTimestamps,
+                    onClearTrackTimestamps = onClearTrackTimestamps,
                     onAddTags = onAddTags,
                     onRemoveTags = onRemoveTags,
                     onCancelJob = onCancelJob,
@@ -681,6 +689,7 @@ private fun LabTracksTab(
     runningJob: JobStatus.Running?,
     bottomInset: androidx.compose.ui.unit.Dp,
     onRemoveSource: (String) -> Unit,
+    onUpdateDraft: ((MuxDraft) -> MuxDraft) -> Unit,
     onUpdateTrack: (String, Int, (TrackDraft) -> TrackDraft) -> Unit,
     onSetAllTracks: (String, Boolean) -> Unit,
     onSetAllLabTracks: (Boolean) -> Unit,
@@ -708,6 +717,10 @@ private fun LabTracksTab(
         }
         if (runningJob != null) item { RunningBanner(runningJob, onCancelJob, onShowLog) }
 
+        if (draft.sources.size >= 2) {
+            item { AppendFilesCard(draft = draft, onUpdateDraft = onUpdateDraft) }
+        }
+
         if (rows.isNotEmpty()) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -718,7 +731,8 @@ private fun LabTracksTab(
                             color = MaterialTheme.colorScheme.onBackground,
                         )
                         Text(
-                            "Drag the handle to change the output order. Tick a track to keep it.",
+                            "Drag the handle to change the output order. Tick a track to keep it." +
+                                if (draft.hasAppend) " Appended files follow the first file of their group." else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -798,6 +812,109 @@ private fun LabTracksTab(
                     CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 3.dp)
                     Spacer(Modifier.width(12.dp))
                     Text("Reading tracks…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Append card on the Tracks tab. A file can join the file before it end to end. mkvmerge writes
+ * the group as "first + second + third". The first file of a group sets the output tracks.
+ */
+@Composable
+private fun AppendFilesCard(
+    draft: MuxDraft,
+    onUpdateDraft: ((MuxDraft) -> MuxDraft) -> Unit,
+) {
+    val anyAppend = draft.sources.drop(1).any { it.appendToPrevious }
+    WorkbenchCard {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionHeader(
+                title = "Append files",
+                subtitle = "Join files end to end. The first file of a group sets the output tracks and options.",
+            )
+            draft.sources.forEachIndexed { index, source ->
+                val appended = index > 0 && source.appendToPrevious
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f))
+                        .then(
+                            if (index > 0) {
+                                Modifier.toggleable(
+                                    value = appended,
+                                    role = Role.Checkbox,
+                                    onValueChange = { checked ->
+                                        onUpdateDraft { current ->
+                                            current.copy(
+                                                sources = current.sources.map {
+                                                    if (it.id == source.id) it.copy(appendToPrevious = checked) else it
+                                                },
+                                            )
+                                        }
+                                    },
+                                )
+                            } else Modifier,
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "%02d".format(index + 1),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            source.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            when {
+                                index == 0 -> "First file"
+                                appended -> "Appended to the previous file"
+                                else -> "Starts a new output file"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (appended) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (index > 0) {
+                        Checkbox(checked = appended, onCheckedChange = null)
+                    }
+                }
+            }
+            if (anyAppend) {
+                Text("Append mode", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    AppendMode.entries.forEach { mode ->
+                        FilterChip(
+                            selected = draft.appendMode == mode,
+                            onClick = { onUpdateDraft { it.copy(appendMode = mode) } },
+                            label = { Text(mode.label) },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer, selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer),
+                        )
+                    }
+                }
+                Text(
+                    "Auto keeps the mkvmerge default. File starts each part after the longest track. Track starts each track by its own timestamps.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val joined = draft.appendGroups.filter { it.size > 1 }.joinToString("\n") { group -> group.joinToString(" + ") { it.name } }
+                if (joined.isNotBlank()) {
+                    Text("Output files:\n$joined", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
@@ -930,6 +1047,7 @@ private fun SourceRow(index: Int, source: SourceDraft, onRemove: () -> Unit) {
                         source.info?.containerType?.let { add(it.substringBefore(" version")) }
                         source.durationMs?.let { add(formatDuration(it)) }
                         if (source.tracks.isNotEmpty()) add("${source.includedCount}/${source.tracks.size} tracks kept")
+                        if (index > 0 && source.appendToPrevious) add("appended")
                     }.joinToString(" · ")
                     Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
@@ -1065,6 +1183,8 @@ private fun TrackMetadataRow(
     expanded: Boolean,
     onToggle: () -> Unit,
     onChange: ((TrackDraft) -> TrackDraft) -> Unit,
+    onPickTimestamps: () -> Unit,
+    onClearTimestamps: () -> Unit,
 ) {
     var showLanguage by remember { mutableStateOf(false) }
     Column(
@@ -1142,6 +1262,118 @@ private fun TrackMetadataRow(
                             Text(languageLabel(track.language.ifBlank { track.originalLanguage }), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Text("Timing", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = track.delayMs,
+                        onValueChange = { value ->
+                            onChange { it.copy(delayMs = value.filter { ch -> ch.isDigit() || ch == '-' || ch == '+' }.take(9)) }
+                        },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Delay (ms)") },
+                        placeholder = { Text("0") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                    OutlinedTextField(
+                        value = track.stretch,
+                        onValueChange = { value ->
+                            onChange { it.copy(stretch = value.filter { ch -> ch.isDigit() || ch == '.' || ch == '/' }.take(12)) }
+                        },
+                        modifier = Modifier.weight(1f),
+                        label = { Text("Stretch") },
+                        placeholder = { Text("25/24") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                    )
+                }
+                Text(
+                    "Delay moves the track in milliseconds; a negative value moves it earlier. Stretch (o/p) fixes a steady drift, for example 25/24 or 1.001.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = track.defaultDuration,
+                    onValueChange = { value ->
+                        onChange { it.copy(defaultDuration = value.filter { ch -> ch.isDigit() || ch == '.' || ch == '/' }.take(12)) }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Default duration") },
+                    placeholder = { Text("25") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    DurationUnit.entries.forEach { unit ->
+                        FilterChip(
+                            selected = track.defaultDurationUnit == unit,
+                            onClick = { onChange { it.copy(defaultDurationUnit = unit) } },
+                            label = { Text(unit.label) },
+                            shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            ),
+                        )
+                    }
+                }
+                if (track.kind == TrackKind.Video) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .toggleable(
+                                value = track.fixBitstreamTiming,
+                                role = Role.Checkbox,
+                                onValueChange = { value -> onChange { it.copy(fixBitstreamTiming = value) } },
+                            )
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = track.fixBitstreamTiming, onCheckedChange = null)
+                        Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Fix bitstream timing", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text(
+                                "Rewrites the frame rate stored in the video stream to match the default duration.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Surface(
+                    onClick = onPickTimestamps,
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(17.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Timestamps file", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                track.timestampsFile?.name ?: "None · tap to choose",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (track.timestampsFile == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (track.timestampsFile != null) {
+                            IconButton(onClick = onClearTimestamps, modifier = Modifier.size(34.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Remove timestamps file", modifier = Modifier.size(17.dp))
+                            }
+                        } else {
+                            Icon(Icons.Rounded.ExpandMore, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
@@ -1236,6 +1468,8 @@ private fun LabMetadataTab(
     bottomInset: androidx.compose.ui.unit.Dp,
     onUpdateDraft: ((MuxDraft) -> MuxDraft) -> Unit,
     onUpdateTrack: (String, Int, (TrackDraft) -> TrackDraft) -> Unit,
+    onPickTrackTimestamps: (String, Int) -> Unit,
+    onClearTrackTimestamps: (String, Int) -> Unit,
     onAddTags: () -> Unit,
     onRemoveTags: () -> Unit,
     onCancelJob: () -> Unit,
@@ -1269,6 +1503,8 @@ private fun LabMetadataTab(
                                 expanded = expandedKey == key,
                                 onToggle = { expandedKey = if (expandedKey == key) null else key },
                                 onChange = { transform -> onUpdateTrack(source.id, track.trackId, transform) },
+                                onPickTimestamps = { onPickTrackTimestamps(source.id, track.trackId) },
+                                onClearTimestamps = { onClearTrackTimestamps(source.id, track.trackId) },
                             )
                         }
                     }
@@ -1655,7 +1891,7 @@ private fun LabOutputTab(
                                 color = if (validation == null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer,
                             )
                             Text(
-                                text = validation ?: "${draft.readySources.sumOf { it.includedCount }} tracks · ${draft.finalExportFormat.label} · ${draft.splitMode.label}",
+                                text = validation ?: "${draft.includedTrackCount} tracks · ${draft.finalExportFormat.label} · ${draft.splitMode.label}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = (if (validation == null) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer).copy(alpha = 0.8f),
                             )

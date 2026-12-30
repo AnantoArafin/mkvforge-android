@@ -13,6 +13,8 @@ Create, inspect, extract and edit Matroska files on Android.
 
 - **Home**: engine, MediaInfo and output folder status, quick actions, a daily tip and recent files.
 - **Lab**: mux, edit, output and extract in one workspace, with tabs for Tracks, Metadata, Chapters & extras, Output and Extract.
+- **Append files**: join files end to end on the Tracks tab, with Auto, File and Track append modes.
+- **Track timing**: set delay, stretch, default duration, bitstream timing and a timestamps file per track on the Metadata tab.
 - **Inspect**: MediaInfo sections (General, Video, Audio, Text, Menu), track details and the element tree.
 - **Settings**: appearance, storage use, notifications, updates, engine and about.
 - **Storage view**: see how much space staged files, cache and app data use, and clear them.

@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.3.15 — Append files and track timing
+
+### Added
+- **Append files.** The Lab Tracks tab has a new Append files card when two or more files are loaded. Tick a file to join it to the file before it. The first file of a group sets the output tracks. The card has an Auto, File and Track append mode picker. Files are joined with the mkvmerge `+` operator, and appended files show an "appended" note in the Input files list.
+- **Track timing.** Tap a track on the Lab Metadata tab to set:
+  - Delay in milliseconds and an optional stretch ratio (`o/p`) for `--sync`. A negative delay moves the track earlier.
+  - Default duration with a unit picker (fps, ms, us, ns, s) for `--default-duration`.
+  - Fix bitstream timing for video tracks for `--fix-bitstream-timing-information`.
+  - A timestamps file for `--timestamps`, picked with the built-in file picker.
+- **Timing checks.** The Output tab shows an error when a delay is not a whole number, or a stretch or default duration is not a positive number or fraction.
+
+### Changed
+- **Track counts.** Track counts and format checks now use the first file of each append group, because appended files add no output tracks.
+
 ## v2.3.14 — 9:16 screen layout fix
 
 ### Fixed
