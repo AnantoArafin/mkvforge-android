@@ -72,6 +72,13 @@ object CommandBuilder {
         }
         if (draft.resolvedContainer == ContainerFormat.WEBM) args += "--webm"
 
+        if (draft.hasAppend) {
+            draft.appendMode.cli?.let {
+                args += "--append-mode"
+                args += it
+            }
+        }
+
         when (draft.splitMode) {
             SplitMode.None -> Unit
             SplitMode.Size -> {
@@ -106,14 +113,14 @@ object CommandBuilder {
             }
         }
 
-        // ---- Per source file: selectors, source toggles, track options, then the file ----
-        for (source in ready) {
-            if (!source.isReady || source.info == null) continue
-            appendTrackSelection(args, source)
+        // ---- Per append group: options for the first file, then the files joined with '+' ----
+        for (group in draft.appendGroups) {
+            val lead = group.first()
+            appendTrackSelection(args, lead)
             if (!draft.keepSourceAttachments) args += "--no-attachments"
             if (!draft.keepSourceChapters) args += "--no-chapters"
             if (!draft.keepSourceTags) args += "--no-global-tags"
-            for (track in source.tracks) {
+            for (track in lead.tracks) {
                 if (!track.included) continue
                 if (track.name != track.originalName) {
                     args += "--track-name"
@@ -131,8 +138,27 @@ object CommandBuilder {
                     args += "--forced-display-flag"
                     args += "${track.trackId}:${if (track.forcedFlag) 1 else 0}"
                 }
+                track.syncSpec?.let {
+                    args += "--sync"
+                    args += "${track.trackId}:$it"
+                }
+                track.timestampsFile?.let {
+                    args += "--timestamps"
+                    args += "${track.trackId}:${it.path}"
+                }
+                track.defaultDurationSpec?.let {
+                    args += "--default-duration"
+                    args += "${track.trackId}:$it"
+                }
+                if (track.fixBitstreamTiming) {
+                    args += "--fix-bitstream-timing-information"
+                    args += "${track.trackId}:1"
+                }
             }
-            args += source.path
+            group.forEachIndexed { index, source ->
+                if (index > 0) args += "+"
+                args += source.path
+            }
         }
         return args
     }
@@ -177,6 +203,7 @@ object CommandBuilder {
         draft.chapterFile?.let { maps[it.path] = it.name }
         draft.tagsFile?.let { maps[it.path] = it.name }
         for (attachment in draft.attachments) maps[attachment.path] = attachment.name
+        draft.allTracks.forEach { (_, track) -> track.timestampsFile?.let { maps[it.path] = it.name } }
         // Build against a synthetic output path, then map it to the destination folder label.
         maps["__preview_output__"] = previewOutput
         maps["__preview_chapters__"] = "chapters.xml"
@@ -194,7 +221,7 @@ object CommandBuilder {
     // -----------------------------------------------------------------------------------------
 
     fun hasIncludedSubtitles(draft: MuxDraft): Boolean =
-        draft.readySources.flatMap { it.tracks }.any { it.included && it.kind == org.mkvforge.mobile.model.TrackKind.Subtitle }
+        draft.allTracks.any { it.second.included && it.second.kind == org.mkvforge.mobile.model.TrackKind.Subtitle }
 
     /**
      * Builds FFmpeg arguments that move the streams of a Matroska file into another container.

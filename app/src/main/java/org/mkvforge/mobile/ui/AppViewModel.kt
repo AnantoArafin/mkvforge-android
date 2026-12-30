@@ -1170,6 +1170,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 ),
             )
         }
+        removed?.tracks?.forEach { track -> track.timestampsFile?.let { stager.deleteQuietly(it.path) } }
         removed?.path?.takeIf { it.isNotBlank() }?.let { releaseSourceFile(it) }
         syncExtract()
     }
@@ -1319,6 +1320,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             state.copy(draft = state.draft.copy(sources = sources))
         }
+    }
+
+    /** Stages a timestamps file for mkvmerge --timestamps on one track. */
+    fun setTrackTimestampsFile(sourceId: String, trackId: Int, uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val staged = stageAuxFile(uri)
+                val old = _mux.value.draft.sources.firstOrNull { it.id == sourceId }
+                    ?.tracks?.firstOrNull { it.trackId == trackId }?.timestampsFile
+                updateTrack(sourceId, trackId) { it.copy(timestampsFile = staged) }
+                old?.path?.takeIf { it != staged.path }?.let { stager.deleteQuietly(it) }
+            } catch (e: Exception) {
+                notify(e.message ?: "Could not read the timestamps file.")
+            }
+        }
+    }
+
+    fun clearTrackTimestampsFile(sourceId: String, trackId: Int) {
+        val old = _mux.value.draft.sources.firstOrNull { it.id == sourceId }
+            ?.tracks?.firstOrNull { it.trackId == trackId }?.timestampsFile
+        updateTrack(sourceId, trackId) { it.copy(timestampsFile = null) }
+        old?.path?.let { stager.deleteQuietly(it) }
     }
 
     fun setAllTracks(sourceId: String, included: Boolean) {
@@ -1486,6 +1509,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         draft.attachments.forEach { stager.deleteQuietly(it.path) }
         draft.chapterFile?.let { stager.deleteQuietly(it.path) }
         draft.tagsFile?.let { stager.deleteQuietly(it.path) }
+        draft.sources.forEach { source -> source.tracks.forEach { track -> track.timestampsFile?.let { stager.deleteQuietly(it.path) } } }
         _mux.value = MuxUiState()
         _extract.value = ExtractUiState()
         // Inspect shares the Lab working copies, so it is emptied together with the Lab.

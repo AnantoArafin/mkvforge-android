@@ -12,11 +12,13 @@ import org.mkvforge.mobile.engine.AttachmentInfo
 import org.mkvforge.mobile.engine.CommandBuilder
 import org.mkvforge.mobile.engine.Identification
 import org.mkvforge.mobile.engine.TrackInfo
+import org.mkvforge.mobile.model.AppendMode
 import org.mkvforge.mobile.model.AttachmentDraft
 import org.mkvforge.mobile.model.ChapterDraft
 import org.mkvforge.mobile.model.ContainerFormat
 import org.mkvforge.mobile.model.EditDraft
 import org.mkvforge.mobile.model.ExportFormat
+import org.mkvforge.mobile.model.ExtraFileDraft
 import org.mkvforge.mobile.model.MuxDraft
 import org.mkvforge.mobile.model.SourceDraft
 import org.mkvforge.mobile.model.SplitMode
@@ -112,6 +114,63 @@ class CommandBuilderTest {
         assertTrue(args.containsAll(listOf("--default-track-flag", "2:1")))
         assertTrue(args.containsAll(listOf("--forced-display-flag", "2:1")))
         assertEquals("/staging/a.mkv", args.last())
+    }
+
+    @Test
+    fun muxCommandAppendsFilesAndWritesTrackTimingOptions() {
+        val first = SourceDraft(
+            id = "s1",
+            path = "/staging/part1.mkv",
+            name = "part1.mkv",
+            sizeBytes = 10,
+            info = info(listOf(track(0, "video", "V_AV1", "AV1"), track(1, "audio", "A_AAC", "AAC"))),
+            tracks = listOf(
+                TrackDraft(
+                    0, "video", "V_AV1", "AV1",
+                    delayMs = "250",
+                    stretch = "25/24",
+                    defaultDuration = "24000/1001",
+                    fixBitstreamTiming = true,
+                    timestampsFile = ExtraFileDraft("/staging/ts.txt", "ts.txt"),
+                ),
+                TrackDraft(1, "audio", "A_AAC", "AAC", delayMs = "-120"),
+            ),
+        )
+        val second = SourceDraft(
+            id = "s2",
+            path = "/staging/part2.mkv",
+            name = "part2.mkv",
+            sizeBytes = 10,
+            info = info(listOf(track(0, "video", "V_AV1", "AV1"))),
+            tracks = listOf(TrackDraft(0, "video", "V_AV1", "AV1", included = false)),
+        )
+        val draft = MuxDraft(
+            sources = listOf(first, second.copy(appendToPrevious = true)),
+            outputName = "joined",
+            appendMode = AppendMode.Track,
+        )
+
+        val args = CommandBuilder.buildMuxCommand(draft, "/out/joined.mkv")
+
+        assertTrue(args.containsAll(listOf("--append-mode", "track")))
+        val plusIndex = args.indexOf("+")
+        assertTrue(plusIndex > 0)
+        assertEquals("/staging/part1.mkv", args[plusIndex - 1])
+        assertEquals("/staging/part2.mkv", args[plusIndex + 1])
+        assertTrue(args.containsAll(listOf("--sync", "0:250,25/24")))
+        assertTrue(args.containsAll(listOf("--sync", "1:-120")))
+        assertTrue(args.containsAll(listOf("--timestamps", "0:/staging/ts.txt")))
+        assertTrue(args.containsAll(listOf("--default-duration", "0:24000/1001fps")))
+        assertTrue(args.containsAll(listOf("--fix-bitstream-timing-information", "0:1")))
+        assertEquals(1, args.count { it == "+" })
+        assertNull(draft.validationError())
+        val preview = CommandBuilder.previewMuxCommand(draft, "Downloads")
+        assertTrue(preview.contains(" part1.mkv + part2.mkv"))
+
+        val badStretch = draft.copy(
+            sources = listOf(first.copy(tracks = listOf(first.tracks[0].copy(stretch = "25/0"), first.tracks[1])), second.copy(appendToPrevious = true)),
+        )
+        assertTrue(badStretch.validationError() != null)
     }
 
     @Test

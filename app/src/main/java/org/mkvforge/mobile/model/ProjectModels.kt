@@ -87,6 +87,36 @@ enum class SplitMode(val label: String) {
     Duration("By duration"),
 }
 
+/** How mkvmerge joins appended files. Auto passes no option and keeps the mkvmerge default. */
+enum class AppendMode(val label: String, val cli: String?) {
+    Auto("Auto", null),
+    File("File", "file"),
+    Track("Track", "track"),
+}
+
+/** Unit suffix for the mkvmerge --default-duration option. */
+enum class DurationUnit(val label: String, val suffix: String) {
+    Fps("fps", "fps"),
+    Millis("ms", "ms"),
+    Micros("us", "us"),
+    Nanos("ns", "ns"),
+    Seconds("s", "s"),
+}
+
+/** True for a positive number or a positive fraction such as 25/24 or 1.001. */
+fun isValidTimingRatio(text: String): Boolean {
+    val value = text.trim()
+    if (!Regex("^\\d+(\\.\\d+)?(/\\d+(\\.\\d+)?)?$").matches(value)) return false
+    val parts = value.split('/')
+    val numerator = parts[0].toDoubleOrNull() ?: return false
+    if (numerator <= 0.0) return false
+    if (parts.size == 2) {
+        val denominator = parts[1].toDoubleOrNull() ?: return false
+        if (denominator <= 0.0) return false
+    }
+    return true
+}
+
 enum class TrackKind(val label: String) {
     Video("Video"),
     Audio("Audio"),
@@ -117,9 +147,34 @@ data class TrackDraft(
     val originalLanguage: String = "",
     val originalDefault: Boolean = false,
     val originalForced: Boolean = false,
+    /** Delay in milliseconds for mkvmerge --sync. Empty means no delay. */
+    val delayMs: String = "",
+    /** Optional stretch ratio o/p for mkvmerge --sync, for example 25/24. */
+    val stretch: String = "",
+    /** Default duration value for mkvmerge --default-duration, for example 25 or 24000/1001. */
+    val defaultDuration: String = "",
+    val defaultDurationUnit: DurationUnit = DurationUnit.Fps,
+    /** Rewrites the frame rate stored in the video stream with --fix-bitstream-timing-information. */
+    val fixBitstreamTiming: Boolean = false,
+    /** External timestamps file for mkvmerge --timestamps. */
+    val timestampsFile: ExtraFileDraft? = null,
 ) {
     val kind: TrackKind get() = trackKind(type)
     val label: String get() = "$codecName · ${TrackInfo.typeLabel(type)}"
+
+    /** Value for mkvmerge --sync: "delay" or "delay,o/p". Null when timing is not set. */
+    val syncSpec: String?
+        get() {
+            val delay = delayMs.trim()
+            val stretchText = stretch.trim()
+            if (delay.isEmpty() && stretchText.isEmpty()) return null
+            val delayValue = delay.toLongOrNull() ?: 0L
+            return if (stretchText.isEmpty()) delayValue.toString() else "$delayValue,$stretchText"
+        }
+
+    /** Value for mkvmerge --default-duration: the number with its unit, for example 25fps. */
+    val defaultDurationSpec: String?
+        get() = defaultDuration.trim().takeIf { it.isNotEmpty() }?.let { it + defaultDurationUnit.suffix }
 }
 
 @Immutable
@@ -133,6 +188,8 @@ data class SourceDraft(
     val preparing: Boolean = false,
     val copyProgress: Float? = null,
     val error: String? = null,
+    /** True when mkvmerge appends this file to the file before it in the list. */
+    val appendToPrevious: Boolean = false,
 ) {
     val isReady: Boolean get() = !preparing && error == null
     val includedCount: Int get() = tracks.count { it.included }
@@ -178,9 +235,33 @@ data class MuxDraft(
     val splitMode: SplitMode = SplitMode.None,
     val splitValue: String = "",
     val extraArgs: String = "",
+    val appendMode: AppendMode = AppendMode.Auto,
 ) {
+    /**
+     * Ready sources in append groups. A source marked [SourceDraft.appendToPrevious] joins the
+     * group before it. mkvmerge writes a group as "first + second + third".
+     */
+    val appendGroups: List<List<SourceDraft>>
+        get() {
+            val groups = mutableListOf<MutableList<SourceDraft>>()
+            for (source in readySources) {
+                if (source.appendToPrevious && groups.isNotEmpty()) groups.last() += source
+                else groups += mutableListOf(source)
+            }
+            return groups
+        }
+
+    /** The first file of each append group. Only these files define the output tracks. */
+    val leadSources: List<SourceDraft> get() = appendGroups.map { it.first() }
+
+    /** True when at least two ready files are joined by appending. */
+    val hasAppend: Boolean get() = appendGroups.any { it.size > 1 }
+
     val allTracks: List<Pair<SourceDraft, TrackDraft>>
-        get() = readySources.flatMap { source -> source.tracks.map { source to it } }
+        get() = leadSources.flatMap { source -> source.tracks.map { source to it } }
+
+    /** Number of tracks kept in the output, from the first file of each append group. */
+    val includedTrackCount: Int get() = allTracks.count { it.second.included }
 
     /** All tracks in the output order set in the Lab, with new tracks added at the end. */
     val orderedTracks: List<Pair<SourceDraft, TrackDraft>>
@@ -195,7 +276,7 @@ data class MuxDraft(
 
     /** Resolves the mux container from the kept tracks, following the MKVToolNix rules. */
     fun autoContainer(): ContainerFormat? {
-        val included = readySources.flatMap { it.tracks }.filter { it.included }
+        val included = allTracks.map { it.second }.filter { it.included }
         if (included.isEmpty()) return null
         val hasVideo = included.any { it.kind == TrackKind.Video }
         val hasAudio = included.any { it.kind == TrackKind.Audio }
@@ -244,7 +325,20 @@ data class MuxDraft(
         if (sources.any { it.preparing }) return "Wait until all source files are prepared."
         if (sources.any { it.error != null }) return "Remove the source files that could not be read."
         if (readySources.isEmpty()) return "No source file has been analysed yet."
-        if (readySources.sumOf { it.includedCount } == 0) return "Enable at least one track to mux."
+        if (includedTrackCount == 0) return "Enable at least one track to mux."
+        for ((source, track) in allTracks) {
+            if (!track.included) continue
+            val label = "${source.name} · ${track.codecName}"
+            if (track.delayMs.isNotBlank() && track.delayMs.trim().toLongOrNull() == null) {
+                return "Delay for $label must be a whole number of milliseconds."
+            }
+            if (track.stretch.isNotBlank() && !isValidTimingRatio(track.stretch)) {
+                return "Stretch for $label must be a positive number or fraction, such as 25/24."
+            }
+            if (track.defaultDuration.isNotBlank() && !isValidTimingRatio(track.defaultDuration)) {
+                return "Default duration for $label must be a positive number or fraction."
+            }
+        }
         if (outputFileName.isBlank()) return "Enter an output file name."
         if (splitMode != SplitMode.None) {
             val value = splitValue.trim().toDoubleOrNull()
@@ -254,15 +348,15 @@ data class MuxDraft(
             if (needsFfmpeg) return "Splitting works with Matroska output only."
         }
         if (resolvedContainer == ContainerFormat.WEBM) {
-            val bad = readySources.flatMap { it.tracks }.filter { it.included }.any {
+            val bad = allTracks.map { it.second }.filter { it.included }.any {
                 it.codec.startsWith("V_") && !(it.codec.startsWith("V_VP8") || it.codec.startsWith("V_VP9") || it.codec.startsWith("V_AV1")) ||
                     it.codec.startsWith("A_") && !(it.codec.startsWith("A_OPUS") || it.codec.startsWith("A_VORBIS"))
             }
             if (bad) return "WebM only accepts VP8, VP9, AV1, Opus and Vorbis tracks."
         }
         if (needsFfmpeg) {
-            val hasVideo = readySources.flatMap { it.tracks }.any { it.included && it.kind == TrackKind.Video }
-            val hasAudio = readySources.flatMap { it.tracks }.any { it.included && it.kind == TrackKind.Audio }
+            val hasVideo = allTracks.any { it.second.included && it.second.kind == TrackKind.Video }
+            val hasAudio = allTracks.any { it.second.included && it.second.kind == TrackKind.Audio }
             if (finalExportFormat == ExportFormat.M4A && !hasAudio) return "M4A needs at least one audio track."
             if (finalExportFormat == ExportFormat.OGG && !hasAudio) return "Ogg needs at least one audio track."
             if (finalExportFormat in setOf(ExportFormat.MP4, ExportFormat.MOV, ExportFormat.TS, ExportFormat.AVI, ExportFormat.FLV) && !hasVideo && !hasAudio) {

@@ -259,6 +259,12 @@ private fun AppShell(viewModel: AppViewModel) {
     val pickLabTags = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) viewModel.addMuxTags(uri)
     }
+    var pendingTimestampsTarget by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    val pickLabTimestamps = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        val target = pendingTimestampsTarget
+        pendingTimestampsTarget = null
+        if (uri != null && target != null) viewModel.setTrackTimestampsFile(target.first, target.second, uri)
+    }
     val pickLabAttachments = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         viewModel.addMuxAttachments(uris)
     }
@@ -409,6 +415,18 @@ private fun AppShell(viewModel: AppViewModel) {
                                             mode = PickerMode.File,
                                             systemLaunch = { runCatching { pickLabTags.launch(arrayOf("*/*")) } },
                                         ) { uris -> uris.firstOrNull()?.let(viewModel::addMuxTags) }
+                                    },
+                                    onPickTrackTimestamps = { sourceId, trackId ->
+                                        openFilePicker(
+                                            title = "Choose a timestamps file",
+                                            mode = PickerMode.File,
+                                            systemLaunch = {
+                                                pendingTimestampsTarget = sourceId to trackId
+                                                runCatching { pickLabTimestamps.launch(arrayOf("*/*")) }
+                                            },
+                                        ) { uris ->
+                                            uris.firstOrNull()?.let { viewModel.setTrackTimestampsFile(sourceId, trackId, it) }
+                                        }
                                     },
                                     onAddAttachments = {
                                         openFilePicker(
@@ -624,6 +642,7 @@ private fun LabRoute(
     onAddChapter: () -> Unit,
     onAddTags: () -> Unit,
     onAddAttachments: () -> Unit,
+    onPickTrackTimestamps: (String, Int) -> Unit,
     onChooseDestination: () -> Unit,
     onStartMux: () -> Unit,
     onStartExtract: () -> Unit,
@@ -660,6 +679,8 @@ private fun LabRoute(
         onRemoveTags = viewModel::removeMuxTags,
         onAddAttachments = onAddAttachments,
         onRemoveAttachment = viewModel::removeMuxAttachment,
+        onPickTrackTimestamps = onPickTrackTimestamps,
+        onClearTrackTimestamps = viewModel::clearTrackTimestampsFile,
         onUpdateChapter = viewModel::updateLabChapter,
         onAddChapter = viewModel::addLabChapter,
         onRemoveChapter = viewModel::removeLabChapter,
