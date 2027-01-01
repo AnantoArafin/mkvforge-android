@@ -124,7 +124,6 @@ private const val SETTINGS_ABOUT_INDEX = 5
 private data class PickerRequest(
     val title: String,
     val mode: PickerMode,
-    val systemLaunch: (() -> Unit)? = null,
     val onFiles: (List<Uri>) -> Unit = {},
     val onFolderPath: ((String) -> Unit)? = null,
 )
@@ -244,54 +243,13 @@ private fun AppShell(viewModel: AppViewModel) {
         }
     }
 
-    val pickInspect = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) viewModel.inspectUri(uri)
-    }
-    val pickLabSources = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        viewModel.addMuxSources(uris)
-    }
-    val pickLabSingleSource = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) viewModel.addMuxSources(listOf(uri))
-    }
-    val pickLabChapter = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) viewModel.addMuxChapter(uri)
-    }
-    val pickLabTags = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) viewModel.addMuxTags(uri)
-    }
-    var pendingTimestampsTarget by remember { mutableStateOf<Pair<String, Int>?>(null) }
-    val pickLabTimestamps = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        val target = pendingTimestampsTarget
-        pendingTimestampsTarget = null
-        if (uri != null && target != null) viewModel.setTrackTimestampsFile(target.first, target.second, uri)
-    }
-    val pickLabAttachments = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        viewModel.addMuxAttachments(uris)
-    }
     var pendingAfterDestination by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val pickDestination = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                )
-            }
-            viewModel.onDestinationPicked(uri)
-            val action = pendingAfterDestination
-            pendingAfterDestination = null
-            action?.invoke()
-        } else {
-            pendingAfterDestination = null
-        }
-    }
     fun chooseDestination(action: (() -> Unit)? = null) {
         pendingAfterDestination = action
         storageAccess = FileBrowser.hasStorageAccess(context)
         pickerRequest = PickerRequest(
             title = "Choose an output folder",
             mode = PickerMode.Folder,
-            systemLaunch = { runCatching { pickDestination.launch(null) } },
             onFolderPath = { path ->
                 viewModel.onDestinationPathPicked(path)
                 val pending = pendingAfterDestination
@@ -303,14 +261,12 @@ private fun AppShell(viewModel: AppViewModel) {
     fun openFilePicker(
         title: String,
         mode: PickerMode,
-        systemLaunch: () -> Unit,
         onFiles: (List<Uri>) -> Unit,
     ) {
         storageAccess = FileBrowser.hasStorageAccess(context)
         pickerRequest = PickerRequest(
             title = title,
             mode = mode,
-            systemLaunch = systemLaunch,
             onFiles = onFiles,
         )
     }
@@ -381,7 +337,6 @@ private fun AppShell(viewModel: AppViewModel) {
                                         openFilePicker(
                                             title = "Choose a file to inspect",
                                             mode = PickerMode.File,
-                                            systemLaunch = { runCatching { pickInspect.launch(arrayOf("*/*")) } },
                                         ) { uris -> uris.firstOrNull()?.let(viewModel::inspectUri) }
                                     },
                                 )
@@ -392,38 +347,30 @@ private fun AppShell(viewModel: AppViewModel) {
                                         openFilePicker(
                                             title = "Add a source file",
                                             mode = PickerMode.File,
-                                            systemLaunch = { runCatching { pickLabSingleSource.launch(arrayOf("*/*")) } },
                                         ) { viewModel.addMuxSources(it) }
                                     },
                                     onAddSources = {
                                         openFilePicker(
                                             title = "Add source files",
                                             mode = PickerMode.Files,
-                                            systemLaunch = { runCatching { pickLabSources.launch(arrayOf("*/*")) } },
                                         ) { viewModel.addMuxSources(it) }
                                     },
                                     onAddChapter = {
                                         openFilePicker(
                                             title = "Choose a chapter file",
                                             mode = PickerMode.File,
-                                            systemLaunch = { runCatching { pickLabChapter.launch(arrayOf("*/*")) } },
                                         ) { uris -> uris.firstOrNull()?.let(viewModel::addMuxChapter) }
                                     },
                                     onAddTags = {
                                         openFilePicker(
                                             title = "Choose a tags file",
                                             mode = PickerMode.File,
-                                            systemLaunch = { runCatching { pickLabTags.launch(arrayOf("*/*")) } },
                                         ) { uris -> uris.firstOrNull()?.let(viewModel::addMuxTags) }
                                     },
                                     onPickTrackTimestamps = { sourceId, trackId ->
                                         openFilePicker(
                                             title = "Choose a timestamps file",
                                             mode = PickerMode.File,
-                                            systemLaunch = {
-                                                pendingTimestampsTarget = sourceId to trackId
-                                                runCatching { pickLabTimestamps.launch(arrayOf("*/*")) }
-                                            },
                                         ) { uris ->
                                             uris.firstOrNull()?.let { viewModel.setTrackTimestampsFile(sourceId, trackId, it) }
                                         }
@@ -432,7 +379,6 @@ private fun AppShell(viewModel: AppViewModel) {
                                         openFilePicker(
                                             title = "Choose attachment files",
                                             mode = PickerMode.Files,
-                                            systemLaunch = { runCatching { pickLabAttachments.launch(arrayOf("*/*")) } },
                                         ) { viewModel.addMuxAttachments(it) }
                                     },
                                     onChooseDestination = { chooseDestination() },
@@ -445,7 +391,6 @@ private fun AppShell(viewModel: AppViewModel) {
                                         openFilePicker(
                                             title = "Choose a file to inspect",
                                             mode = PickerMode.File,
-                                            systemLaunch = { runCatching { pickInspect.launch(arrayOf("*/*")) } },
                                         ) { uris -> uris.firstOrNull()?.let(viewModel::inspectUri) }
                                     },
                                 )
@@ -542,12 +487,6 @@ private fun AppShell(viewModel: AppViewModel) {
                 roots = roots,
                 initialPath = if (request.mode == PickerMode.Folder) null else viewModel.lastImportFolder(),
                 onRequestAccess = { requestStorageAccess() },
-                onOpenSystemPicker = request.systemLaunch?.let { launch ->
-                    {
-                        pickerRequest = null
-                        launch()
-                    }
-                },
                 onPickFiles = { paths ->
                     pickerRequest = null
                     paths.firstOrNull()?.let { File(it).parentFile?.absolutePath }?.let(viewModel::rememberImportFolder)

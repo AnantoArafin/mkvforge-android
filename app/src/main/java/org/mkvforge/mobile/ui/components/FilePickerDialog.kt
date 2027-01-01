@@ -65,7 +65,7 @@ enum class PickerMode { File, Files, Folder }
 
 /**
  * The built-in file manager. It browses folders on the device and returns the chosen file paths
- * or folder path. When storage access is off, it asks for it and offers the system picker.
+ * or folder path. "All files access" is required, so files always have a real path.
  */
 @Composable
 fun FilePickerDialog(
@@ -75,7 +75,6 @@ fun FilePickerDialog(
     roots: List<StorageRoot>,
     initialPath: String? = null,
     onRequestAccess: () -> Unit,
-    onOpenSystemPicker: (() -> Unit)?,
     onPickFiles: (List<String>) -> Unit,
     onPickFolder: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -179,10 +178,7 @@ fun FilePickerDialog(
 
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     when {
-                        !hasAccess -> AccessPanel(
-                            onRequestAccess = onRequestAccess,
-                            onOpenSystemPicker = onOpenSystemPicker,
-                        )
+                        !hasAccess -> AccessPanel(onRequestAccess = onRequestAccess)
                         atRoots -> RootsList(roots = roots, onOpen = { currentPath = it })
                         loading -> Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             CircularProgressIndicator()
@@ -201,9 +197,6 @@ fun FilePickerDialog(
                             Spacer(Modifier.height(12.dp))
                             Row {
                                 TextButton(onClick = { reloadKey++ }) { Text("Try again") }
-                                if (onOpenSystemPicker != null) {
-                                    TextButton(onClick = onOpenSystemPicker) { Text("Open system file picker") }
-                                }
                             }
                         }
                         items.isEmpty() -> Box(
@@ -276,10 +269,7 @@ fun FilePickerDialog(
 }
 
 @Composable
-private fun AccessPanel(
-    onRequestAccess: () -> Unit,
-    onOpenSystemPicker: (() -> Unit)?,
-) {
+private fun AccessPanel(onRequestAccess: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -295,17 +285,13 @@ private fun AccessPanel(
         Text("Allow file access", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "To show your files here, the app needs permission to read and write files on this device. Tap the button below and allow access.",
+            text = "The app needs \"All files access\" to open your files from their own folder. Tap the button below and turn on the switch.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(18.dp))
         Button(onClick = onRequestAccess) { Text("Allow access") }
-        if (onOpenSystemPicker != null) {
-            Spacer(Modifier.height(6.dp))
-            TextButton(onClick = onOpenSystemPicker) { Text("Open system file picker instead") }
-        }
     }
 }
 

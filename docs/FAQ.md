@@ -14,7 +14,7 @@ No. FFmpeg conversion uses stream copy only. Video and audio are never re-encode
 
 ## Where do outputs go?
 
-Outputs go to a temp folder and are then copied to the folder you choose. You can set a default output folder in Settings to skip the folder question.
+Outputs are written directly into the folder you choose, with a new name when a file with that name exists. No input file is copied. For a format change with edits, a temporary Matroska file is kept in the app cache during the job and deleted at the end. You can set a default output folder in Settings to skip the folder question.
 
 ## Why does it ask for notification permission?
 

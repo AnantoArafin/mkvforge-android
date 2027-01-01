@@ -4,12 +4,17 @@
 package org.mkvforge.mobile.data
 
 import android.content.ContentResolver
+import android.content.ContentUris
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.os.storage.StorageManager
+import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import org.mkvforge.mobile.model.sanitizeFileName
 import java.io.File
-import java.util.UUID
 
 data class StagedFile(
     val path: String,
@@ -23,8 +28,9 @@ data class FileMeta(
 )
 
 /**
- * Native MKVToolNix tools need real file paths. Files chosen through the Storage Access Framework
- * are therefore copied into app-private staging storage before a tool touches them.
+ * Native MKVToolNix tools need real file paths. The app opens a picked file from its own folder,
+ * like MKVToolNix on a computer. It never copies an input file and never deletes it. A new file
+ * is written only when the user exports, directly into the chosen folder.
  */
 class FileStager(private val context: Context) {
 
@@ -62,92 +68,133 @@ class FileStager(private val context: Context) {
         return FileMeta(resolvedName, size)
     }
 
-    fun queryDisplayName(uri: Uri): String = queryMeta(uri).name
-
-    fun querySize(uri: Uri): Long? = queryMeta(uri).sizeBytes
-
     /**
-     * Copies [uri] into staging storage. [onProgress] is called with 0f..1f, or null when the total
-     * size is unknown. Pass [meta] when it was already read to skip the extra query.
+     * Returns a real path for [uri] that the native tools can read, or null when Android gives
+     * no such path (for example a cloud document) or the app has no permission to read it.
      */
-    fun stage(uri: Uri, meta: FileMeta? = null, onProgress: ((Float?) -> Unit)? = null): StagedFile {
-        val fileMeta = meta ?: queryMeta(uri)
-        val displayName = sanitizeFileName(fileMeta.name)
-        val total = fileMeta.sizeBytes?.takeIf { it > 0 }
-        val id = UUID.randomUUID().toString().take(8)
-        val target = File(stagingDir, "${id}_$displayName")
-        val part = File(stagingDir, "${id}_$displayName.part")
-        val input = if (uri.scheme == "file") {
-            val file = File(uri.path ?: "")
-            if (!file.isFile) throw IllegalStateException("Cannot open the selected file.")
-            file.inputStream()
-        } else {
-            resolver.openInputStream(uri) ?: throw IllegalStateException("Cannot open the selected file.")
-        }
-        var copied = 0L
-        var lastPercent = -1
-        try {
-            input.use { source ->
-                part.outputStream().buffered(256 * 1024).use { sink ->
-                    val buffer = ByteArray(256 * 1024)
-                    while (true) {
-                        val read = source.read(buffer)
-                        if (read < 0) break
-                        sink.write(buffer, 0, read)
-                        copied += read
-                        if (total != null) {
-                            val fraction = (copied.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                            val percent = (fraction * 100).toInt()
-                            // Report at most 100 times per file, not once per buffer chunk. A large
-                            // file would otherwise send thousands of UI updates and cause lags.
-                            if (percent != lastPercent) {
-                                lastPercent = percent
-                                onProgress?.invoke(fraction)
-                            }
-                        }
-                    }
+    fun resolveLocalPath(uri: Uri): String? {
+        val path = when (uri.scheme) {
+            "file" -> uri.path
+            "content" -> resolveContentPath(uri)
+            else -> null
+        } ?: return null
+        if (path.isBlank()) return null
+        val file = File(path)
+        if (!file.isFile || !file.canRead()) return null
+        if (isAppPrivate(file)) return file.absolutePath
+        if (!FileBrowser.hasStorageAccess(context)) return null
+        return file.absolutePath
+    }
+
+    private fun resolveContentPath(uri: Uri): String? {
+        val authority = uri.authority ?: return null
+        return when (authority) {
+            "com.android.externalstorage.documents" -> {
+                val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+                externalStoragePath(docId)
+            }
+            "com.android.providers.downloads.documents" -> {
+                val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+                if (docId.startsWith("raw:")) {
+                    docId.removePrefix("raw:").takeIf { it.isNotBlank() }
+                } else {
+                    downloadsPath(docId)
                 }
             }
-            if (!part.renameTo(target)) {
-                part.copyTo(target, overwrite = true)
-                part.delete()
+            "com.android.providers.media.documents" -> {
+                val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+                mediaDocPath(docId)
             }
-        } catch (e: Exception) {
-            part.delete()
-            target.delete()
-            throw e
+            else -> queryDataColumn(uri)
         }
-        onProgress?.invoke(1f)
-        return StagedFile(target.absolutePath, displayName, target.length())
     }
+
+    /** Maps an external storage document ID such as "primary:Movies/film.mkv" to a real path. */
+    private fun externalStoragePath(docId: String): String? {
+        if (docId.startsWith("raw:")) return docId.removePrefix("raw:").takeIf { it.isNotBlank() }
+        val volume = docId.substringBefore(':', "")
+        val relative = docId.substringAfter(':', "")
+        if (volume.isEmpty()) return null
+        val root = storageRoot(volume) ?: return null
+        if (relative.isBlank()) return root
+        return if (root.endsWith("/")) "$root$relative" else "$root/$relative"
+    }
+
+    private fun storageRoot(volume: String): String? {
+        if (volume.equals("primary", ignoreCase = true)) {
+            return runCatching { Environment.getExternalStorageDirectory()?.absolutePath }.getOrNull()
+        }
+        val storage = context.getSystemService(Context.STORAGE_SERVICE) as? StorageManager ?: return null
+        val volumes = runCatching { storage.storageVolumes }.getOrNull().orEmpty()
+        val target = volumes.firstOrNull {
+            runCatching { it.uuid }.getOrNull()?.equals(volume, ignoreCase = true) == true
+        } ?: return null
+        if (Build.VERSION.SDK_INT >= 30) {
+            return runCatching { target.directory?.absolutePath }.getOrNull()
+        }
+        // Before Android 11 a volume has no public folder path. Find it through the app folders.
+        val dirs = runCatching { context.getExternalFilesDirs(null) }.getOrDefault(emptyArray())
+        for (dir in dirs) {
+            if (dir == null) continue
+            val storageVolume = runCatching { storage.getStorageVolume(dir) }.getOrNull() ?: continue
+            val same = storageVolume === target ||
+                runCatching { storageVolume.uuid }.getOrNull()?.equals(volume, ignoreCase = true) == true
+            if (same) return dir.absolutePath.substringBefore("/Android/data")
+        }
+        return null
+    }
+
+    /** Maps a media document ID such as "video:123" to the path in the MediaStore. */
+    private fun mediaDocPath(docId: String): String? {
+        val type = docId.substringBefore(':', "")
+        val id = docId.substringAfter(':', "").toLongOrNull() ?: return null
+        val collection = when (type) {
+            "video" -> MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+            "audio" -> MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+            "image" -> MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            else -> return null
+        }
+        return queryDataColumn(ContentUris.withAppendedId(collection, id))
+    }
+
+    private fun downloadsPath(docId: String): String? {
+        val id = docId.toLongOrNull() ?: return null
+        return queryDataColumn(ContentUris.withAppendedId(Uri.parse("content://downloads/public_downloads"), id))
+    }
+
+    private fun queryDataColumn(uri: Uri): String? = runCatching {
+        resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    }.getOrNull()?.takeIf { it.isNotBlank() }
 
     /**
-     * Copies a staged file to a destination document Uri. Used for "save as" flows that write one
-     * file, while JobManager writes directly into a chosen destination tree.
+     * Returns the original file for [uri]. The app reads the file where it is, so no copy is made.
+     * Fails when Android gives no readable real path or the app has no file access. Pass [meta]
+     * when it was already read to skip the extra query.
      */
-    fun copyToUri(source: File, destination: Uri) {
-        val output = resolver.openOutputStream(destination, "w") ?: throw IllegalStateException("Cannot write to the selected destination.")
-        source.inputStream().buffered().use { input ->
-            output.use { sink -> input.copyTo(sink, 256 * 1024) }
-        }
+    fun stage(uri: Uri, meta: FileMeta? = null): StagedFile {
+        val fileMeta = meta ?: queryMeta(uri)
+        val displayName = sanitizeFileName(fileMeta.name)
+        val direct = resolveLocalPath(uri)
+            ?: throw IllegalStateException("This file is not stored on this device. Save it on the device, allow file access, then open it again.")
+        val file = File(direct)
+        return StagedFile(direct, displayName, file.length())
     }
 
-    fun deleteQuietly(path: String?) {
-        if (path.isNullOrBlank()) return
-        runCatching { File(path).delete() }
-    }
+    /** Files in the app's own folders need no storage permission to read. */
+    private fun isAppPrivate(file: File): Boolean = runCatching {
+        val path = file.canonicalPath
+        listOf(stagingDir, context.filesDir, context.cacheDir, context.noBackupFilesDir)
+            .any { path.startsWith(it.canonicalPath + File.separator) }
+    }.getOrDefault(false)
 
-    /** Removes files in staging that are not referenced by [keep] (for example recent files). */
-    fun cleanup(keep: Set<String>): Int {
-        val dir = stagingDir
+    /** Removes old private copies that earlier app versions left in staging storage. */
+    fun clearStaging(): Int {
         var removed = 0
-        dir.listFiles()?.forEach { file ->
-            if (file.isFile && file.absolutePath !in keep) {
-                if (file.delete()) removed++
-            }
+        stagingDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.delete()) removed++
         }
         return removed
     }
-
-    fun stagingSizeBytes(): Long = stagingDir.listFiles()?.sumOf { it.length() } ?: 0L
 }

@@ -17,8 +17,8 @@ Create, inspect, extract and edit Matroska files on Android.
 - **Track timing**: set delay, stretch, default duration, bitstream timing and a timestamps file per track on the Metadata tab.
 - **Inspect**: MediaInfo sections (General, Video, Audio, Text, Menu), track details and the element tree.
 - **Settings**: appearance, storage use, notifications, updates, engine and about.
-- **Storage view**: see how much space staged files, cache and app data use, and clear them.
-- **FFmpeg conversion**: import non-Matroska files and export to other containers without re-encoding.
+- **Storage view**: see how much space the app cache and app data use, and clear old temporary files.
+- **FFmpeg conversion**: export to other containers without re-encoding. With no edits, FFmpeg reads the file directly and makes no temporary copy.
 - **Result window**: shows the outcome, time and full log, with options to copy or save the log.
 
 ## Screenshots

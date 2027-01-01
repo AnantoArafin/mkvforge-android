@@ -56,8 +56,9 @@ class AppPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_DEFAULT_FOLDER, true)
         set(value) = prefs.edit().putBoolean(KEY_DEFAULT_FOLDER, value).apply()
 
-    var destinationTreeUri: String?
-        get() = prefs.getString(KEY_TREE_URI, null)
+    /** Chosen output folder path. Old content:// tree values are ignored. */
+    var destinationPath: String?
+        get() = prefs.getString(KEY_TREE_URI, null)?.takeIf { !it.startsWith("content://") }
         set(value) = prefs.edit().putString(KEY_TREE_URI, value).apply()
 
     var destinationLabel: String?

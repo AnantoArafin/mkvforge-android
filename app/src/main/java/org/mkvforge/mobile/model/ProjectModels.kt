@@ -310,6 +310,27 @@ data class MuxDraft(
     /** True when FFmpeg must convert the Matroska file into the final format. */
     val needsFfmpeg: Boolean get() = finalExportFormat.needsFfmpeg
 
+    /**
+     * True when FFmpeg can read the one loaded source file directly. No mkvmerge step and no
+     * temporary Matroska file are needed because the draft changes nothing in the file.
+     */
+    val canConvertDirectly: Boolean
+        get() {
+            val source = sources.singleOrNull() ?: return false
+            if (!needsFfmpeg || !source.isReady || source.info == null) return false
+            if (splitMode != SplitMode.None || chaptersDirty || chapterFile != null) return false
+            if (tagsFile != null || attachments.isNotEmpty()) return false
+            if (extraArgs.isNotBlank() || title.isNotBlank()) return false
+            if (trackOrder.isNotEmpty() || source.appendToPrevious) return false
+            if (!keepSourceChapters || !keepSourceTags) return false
+            return source.tracks.all { t ->
+                t.included && t.name == t.originalName && t.language == t.originalLanguage &&
+                    t.defaultFlag == t.originalDefault && t.forcedFlag == t.originalForced &&
+                    t.syncSpec == null && t.defaultDurationSpec == null &&
+                    !t.fixBitstreamTiming && t.timestampsFile == null
+            }
+        }
+
     val outputFileName: String
         get() {
             val trimmed = outputName.trim().ifBlank { "output" }

@@ -1,5 +1,16 @@
 # Changelog
 
+## v2.3.16 — Direct file access and direct export
+
+### Changed
+- **No file copies on import.** The app opens picked files from their own folder and never copies them. "All files access" is now required. The system file picker fallback and cloud link import are removed.
+- **Direct export.** Outputs are written straight into the chosen folder with a new name when that name already exists (for example `movie (1).mkv`). A cancel or failure deletes partial outputs. Existing files are never replaced.
+- **Direct format change.** With no edits, FFmpeg reads the loaded file directly into the chosen folder. No temporary file is made. With edits, mkvmerge writes a temporary Matroska file in the app cache, and the file is deleted when the job ends.
+- **Faster non-Matroska handling.** MP4, MOV, AVI and TS files open directly in Inspect and Lab. mkvmerge reads them where they are.
+- **Extract needs Matroska.** Extract works on Matroska files only. Other files show a note to mux them to Matroska first.
+- **Old temporary files.** Private copies left in staging by earlier versions are removed at app start. A killed job's cache folder is also removed at the next start.
+- **Simpler job runner.** Removed the old content tree output path, staging copy code and unused helpers. Job file tokens and the direct-FFmpeg check are simpler.
+
 ## v2.3.15 — Append files and track timing
 
 ### Added

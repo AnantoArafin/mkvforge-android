@@ -5,10 +5,8 @@ package org.mkvforge.mobile.job
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
-import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +22,6 @@ import org.mkvforge.mobile.engine.CommandBuilder
 import org.mkvforge.mobile.engine.ToolEngine
 import org.mkvforge.mobile.log.AppLog
 import java.io.File
-import java.io.FileOutputStream
 import java.util.UUID
 
 enum class JobKind(val label: String) {
@@ -36,24 +33,17 @@ enum class JobKind(val label: String) {
     ;
 }
 
-data class CopyItem(
-    val sourcePath: String,
-    val name: String,
-    val mimeType: String,
-)
-
 data class JobRequest(
     val kind: JobKind,
     val tool: String,
     val args: List<String>,
     val displayCommand: String,
-    val outputTreeUri: String,
-    /** Empty means "copy every file the tool produced in the temporary job folder". */
-    val copyPlan: List<CopyItem> = emptyList(),
+    /** Real folder path for the output files. */
+    val outputFolder: String,
+    /** Name of the final output file in [outputFolder]. */
+    val outputFileName: String? = null,
     /** When set, written to a temporary XML file and substituted for the __CHAPTERS_XML__ token. */
     val chaptersXml: String? = null,
-    /** Output file name used to resolve the __OUTPUT__ token inside the job's temporary folder. */
-    val outputFileName: String? = null,
     val title: String = "",
     /** Optional second step (FFmpeg). __MUXED__ is the file written by the first tool. */
     val convertTool: String? = null,
@@ -171,6 +161,29 @@ object JobManager {
         val log = ArrayDeque<String>()
         val title = request.title.ifBlank { request.kind.label }
 
+        // The tool writes directly into the chosen folder. No copy step.
+        val folder = File(request.outputFolder)
+        val destinationError = "The destination folder is not available. Choose the folder again, then retry."
+        val directOutputs = mutableListOf<File>()
+        fun deleteDirectOutputs() {
+            directOutputs.forEach { runCatching { it.delete() } }
+            directOutputs.clear()
+        }
+        /** A new file in the chosen folder. Never replaces an existing file. */
+        fun directTarget(name: String): File {
+            val base = name.substringBeforeLast('.', name)
+            val ext = name.substringAfterLast('.', "")
+            var target = File(folder, name)
+            var counter = 1
+            while (target.exists() || directOutputs.any { it.absolutePath == target.absolutePath }) {
+                val candidate = if (ext.isNotEmpty()) "$base ($counter).$ext" else "$base ($counter)"
+                target = File(folder, candidate)
+                counter++
+            }
+            directOutputs += target
+            return target
+        }
+
         // Keep the CPU and the tool process running while the screen is off.
         val wakeLock = runCatching {
             val power = appContext.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -212,12 +225,15 @@ object JobManager {
             }
         }
 
-        fun resolve(token: String): String = when {
-            token == "__OUTPUT__" -> File(tempDir, request.outputFileName ?: "output.mkv").absolutePath
-            token == "__MUXED__" -> File(tempDir, request.outputFileName ?: "muxed.mkv").absolutePath
-            token == "__CHAPTERS_XML__" -> File(tempDir, "generated-chapters.xml").absolutePath
-            token.startsWith("__JOB_DIR__") -> tempDir.absolutePath + token.removePrefix("__JOB_DIR__")
-            else -> token
+        fun resolve(token: String): String = when (token) {
+            // Final output goes straight into the chosen folder.
+            "__OUTPUT__" -> directTarget(request.outputFileName ?: "output.mkv").absolutePath
+            // Temporary Matroska file for the optional FFmpeg step.
+            "__MUXED__" -> File(tempDir, "muxed.mkv").absolutePath
+            "__CHAPTERS_XML__" -> File(tempDir, "generated-chapters.xml").absolutePath
+            else -> if (token.startsWith("__JOB_DIR__/")) {
+                directTarget(token.removePrefix("__JOB_DIR__/")).absolutePath
+            } else token
         }
 
         /** Runs one native tool, streams its output and returns the exit code. */
@@ -247,6 +263,7 @@ object JobManager {
         }
 
         fun fail(message: String, extraLog: String = fullLog()) {
+            deleteDirectOutputs()
             cleanup(tempDir)
             AppLog.log("Job", "Failed: $message\n$extraLog")
             _status.value = JobStatus.Failed(
@@ -262,6 +279,10 @@ object JobManager {
 
         try {
             updateRunning(id, detail = "Preparing files…")
+            if (!folder.isDirectory || !folder.canWrite()) {
+                fail(destinationError)
+                return
+            }
 
             if (request.chaptersXml != null) {
                 val xmlFile = File(tempDir, "generated-chapters.xml")
@@ -280,6 +301,7 @@ object JobManager {
             AppLog.log("Job", "Exit code: $exit (cancelled=$cancelRequested)")
 
             if (cancelRequested) {
+                deleteDirectOutputs()
                 cleanup(tempDir)
                 _status.value = JobStatus.Cancelled(id, request.kind, title, System.currentTimeMillis() - started)
                 return
@@ -301,6 +323,7 @@ object JobManager {
                 val convertExit = runTool(convertCommand) { percent, detail -> updateRunning(id, progress = percent / 100f, detail = detail) }
                 AppLog.log("Job", "Convert exit code: $convertExit (cancelled=$cancelRequested)")
                 if (cancelRequested) {
+                    deleteDirectOutputs()
                     cleanup(tempDir)
                     _status.value = JobStatus.Cancelled(id, request.kind, title, System.currentTimeMillis() - started)
                     return
@@ -315,54 +338,23 @@ object JobManager {
                 }
             }
 
-            // ---- Save the produced files to the user's destination folder ----
-            updateRunning(id, progress = 1f, detail = "Saving files…")
-            // A destination is either a folder path chosen in the built-in picker or a folder
-            // permission (content:// tree) chosen with the system folder picker.
-            val destination = request.outputTreeUri
-            val isTree = destination.startsWith("content://")
-            val tree: DocumentFile? = if (isTree) DocumentFile.fromTreeUri(appContext, Uri.parse(destination)) else null
-            val folder: File? = if (isTree) null else File(destination)
-            val destinationError = "The destination folder is not available. Choose the folder again, then retry."
-            if (isTree) {
-                if (tree == null || !tree.exists() || !tree.isDirectory || !tree.canWrite()) {
-                    fail(destinationError)
-                    return
-                }
-            } else if (folder == null || !folder.isDirectory || !folder.canWrite()) {
-                fail(destinationError)
-                return
-            }
-
-            val items: List<CopyItem> = if (request.copyPlan.isNotEmpty()) {
-                request.copyPlan
-                    .map { it.copy(sourcePath = resolve(it.sourcePath)) }
-                    .filter { File(it.sourcePath).isFile }
-            } else {
-                tempDir.listFiles()
-                    ?.filter { it.isFile && it.name != "generated-chapters.xml" }
-                    ?.sortedBy { it.name }
-                    ?.map { CopyItem(it.absolutePath, it.name, extensionMime(it.name)) }
-                    .orEmpty()
-            }
-            if (items.isEmpty()) {
+            // The tool already wrote into the chosen folder.
+            updateRunning(id, progress = 1f, detail = "Finishing…")
+            cleanup(tempDir)
+            val produced = directOutputs.filter { it.isFile }
+            if (produced.isEmpty()) {
+                deleteDirectOutputs()
                 fail("The tool finished, but it did not produce any output files.")
                 return
             }
-
-            val saved = copyItems(id, items, tree, folder, destinationError)
-
-            cleanup(tempDir)
+            val saved = produced.map { it.name }
             AppLog.log("Job", "Saved ${saved.size} file(s): ${saved.joinToString()}")
-            val missing = if (request.copyPlan.isNotEmpty()) request.copyPlan.size - items.size else 0
             val elapsed = System.currentTimeMillis() - started
-            val destinationName = tree?.name ?: folder?.name ?: "the destination folder"
-            val message = buildString {
-                append("Saved ${saved.size} ${if (saved.size == 1) "file" else "files"} to $destinationName.")
-                if (missing > 0) append(" $missing requested item${if (missing == 1) " was" else "s were"} not present in the file.")
-            }
+            val folderName = folder.name.ifBlank { folder.absolutePath }
+            val message = "Saved ${saved.size} ${if (saved.size == 1) "file" else "files"} to $folderName."
             _status.value = JobStatus.Succeeded(id, request.kind, title, message, saved, elapsed, fullLog())
         } catch (e: CancellationException) {
+            deleteDirectOutputs()
             cleanup(tempDir)
             _status.value = JobStatus.Cancelled(id, request.kind, title, System.currentTimeMillis() - started)
             throw e
@@ -380,66 +372,8 @@ object JobManager {
         }
     }
 
-    /** Copies the produced files to the user's destination folder. Throws on failure. */
-    private fun copyItems(
-        id: String,
-        items: List<CopyItem>,
-        tree: DocumentFile?,
-        folder: File?,
-        destinationError: String,
-    ): List<String> {
-        val saved = mutableListOf<String>()
-        items.forEachIndexed { index, item ->
-            updateRunning(id, detail = "Saving ${item.name} (${index + 1}/${items.size})…")
-            val source = File(item.sourcePath)
-            if (tree != null) {
-                val document = tree.createFile(item.mimeType, item.name)
-                    ?: throw IllegalStateException("Could not create ${item.name} in the destination folder.")
-                try {
-                    val output = appContext.contentResolver.openOutputStream(document.uri, "w")
-                        ?: throw IllegalStateException("Could not open ${item.name} for writing.")
-                    source.inputStream().buffered(256 * 1024).use { input ->
-                        output.use { sink -> input.copyTo(sink, 256 * 1024) }
-                    }
-                } catch (e: Exception) {
-                    runCatching { document.delete() }
-                    throw e
-                }
-                saved += item.name
-            } else {
-                val directory = folder ?: throw IllegalStateException(destinationError)
-                val target = uniqueTarget(directory, item.name)
-                try {
-                    source.inputStream().buffered(256 * 1024).use { input ->
-                        FileOutputStream(target).buffered(256 * 1024).use { sink -> input.copyTo(sink, 256 * 1024) }
-                    }
-                } catch (e: Exception) {
-                    runCatching { target.delete() }
-                    throw e
-                }
-                saved += target.name
-            }
-        }
-        return saved
-    }
-
     private fun cleanup(dir: File) {
         runCatching { dir.deleteRecursively() }
-    }
-
-    /** Returns a file in [dir] with [name], adding " (1)", " (2)" and so on when the name is taken. */
-    private fun uniqueTarget(dir: File, name: String): File {
-        var target = File(dir, name)
-        if (!target.exists()) return target
-        val base = name.substringBeforeLast('.', name)
-        val ext = name.substringAfterLast('.', "")
-        var counter = 1
-        while (target.exists()) {
-            val candidate = if (ext.isNotEmpty()) "$base ($counter).$ext" else "$base ($counter)"
-            target = File(dir, candidate)
-            counter++
-        }
-        return target
     }
 
     private val GUI_PROGRESS = Regex("#GUI#progress\\s+(\\d{1,3})%")
@@ -466,20 +400,4 @@ object JobManager {
         return text
     }
 
-    private fun extensionMime(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
-        "mkv" -> "video/x-matroska"
-        "webm" -> "video/webm"
-        "mka" -> "audio/x-matroska"
-        "mks" -> "application/x-matroska"
-        "mk3d" -> "video/x-matroska-3d"
-        "mp4", "m4v" -> "video/mp4"
-        "m4a" -> "audio/mp4"
-        "mov" -> "video/quicktime"
-        "ts" -> "video/mp2t"
-        "avi" -> "video/x-msvideo"
-        "flv" -> "video/x-flv"
-        "ogg", "ogv", "oga" -> "audio/ogg"
-        "xml" -> "application/xml"
-        else -> "application/octet-stream"
-    }
 }

@@ -476,7 +476,7 @@ object CommandBuilder {
         extraArgs: String = "",
     ): String {
         val maps = LinkedHashMap<String, String>()
-        maps[draft.sourcePath] = "${draft.sourceName} (working copy)"
+        maps[draft.sourcePath] = draft.sourceName
         if (chaptersXmlPath != null && chaptersXmlPath.isNotEmpty()) maps[chaptersXmlPath] = "chapters.xml"
         maps["__xml__"] = "chapters.xml"
         val args = buildPropEditCommand(draft, chaptersXmlPath, extraArgs)

@@ -562,11 +562,6 @@ private fun StorageTab(
                 }
             }
             StorageRow(
-                label = "Staged files",
-                detail = "Temporary copies of picked files. They let the native tools read the file.",
-                bytes = storage.stagedBytes,
-            )
-            StorageRow(
                 label = "App cache",
                 detail = "Temporary job files and downloaded update files.",
                 bytes = storage.cacheBytes,
@@ -587,7 +582,7 @@ private fun StorageTab(
                 }
             }
             Text(
-                "Staged files are temporary. The app deletes them when a job is saved or a session ends. Clear them now to free space at once.",
+                "The app opens your files from their own folder and does not copy them. Clear temporary files to remove copies left by earlier app versions.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -598,7 +593,7 @@ private fun StorageTab(
                     shape = RoundedCornerShape(16.dp),
                     contentPadding = PaddingValues(horizontal = 8.dp),
                 ) {
-                    Text("Clear staged files", maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("Clear temporary files", maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 OutlinedButton(
                     onClick = onClearCache,

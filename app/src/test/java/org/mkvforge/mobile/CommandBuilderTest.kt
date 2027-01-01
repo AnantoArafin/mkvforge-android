@@ -267,6 +267,23 @@ class CommandBuilderTest {
     }
 
     @Test
+    fun ffmpegReadsSourceDirectlyOnlyWhenNothingIsEdited() {
+        val audio = TrackDraft(1, "audio", "A_AAC", "AAC")
+        val source = SourceDraft(
+            id = "s1", path = "/a.mkv", name = "a.mkv", sizeBytes = 1,
+            info = info(listOf(track(1, "audio", "A_AAC", "AAC"))),
+            tracks = listOf(audio),
+        )
+        val plain = MuxDraft(sources = listOf(source), outputName = "clip", exportFormat = ExportFormat.MP4)
+        assertTrue(plain.canConvertDirectly)
+        assertFalse(plain.copy(exportFormat = ExportFormat.MKV).canConvertDirectly)
+        assertFalse(plain.copy(title = "Title").canConvertDirectly)
+        assertFalse(plain.copy(sources = listOf(source.copy(tracks = listOf(audio.copy(name = "English"))))).canConvertDirectly)
+        assertFalse(plain.copy(sources = listOf(source.copy(tracks = listOf(audio.copy(included = false))))).canConvertDirectly)
+        assertFalse(plain.copy(sources = listOf(source, source.copy(id = "s2"))).canConvertDirectly)
+    }
+
+    @Test
     fun ffmpegArgsUseStreamCopyAndMovTextForSubtitles() {
         val mp4 = CommandBuilder.buildFfmpegArgs("in.mkv", "out.mp4", ExportFormat.MP4, hasSubtitles = true)
         assertTrue(mp4.containsAll(listOf("-i", "in.mkv", "-c", "copy", "-c:s", "mov_text", "-movflags", "+faststart")))
