@@ -119,7 +119,7 @@ fun InspectScreen(
                         Spacer(Modifier.height(16.dp))
                         Text("Reading ${state.loadingName ?: "file"}…", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                         Spacer(Modifier.height(4.dp))
-                        Text("Copying to staging and reading the file with MediaInfo", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Reading the file with MediaInfo", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -191,15 +191,9 @@ fun InspectScreen(
                         }
                         Banner(message, isWarning = true)
                     }
-                    if (state.convertedWithFfmpeg) {
-                        Banner("FFmpeg made a Matroska working copy of this ${info.containerType} file. Lab and Extract use that copy.", isWarning = false)
-                    } else if (state.conversionError != null) {
-                        Banner(state.conversionError, isWarning = true)
-                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         FilledTonalButton(
                             onClick = onToLab,
-                            enabled = state.conversionError == null || info.isMatroska,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = RoundedCornerShape(16.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp),
@@ -210,7 +204,6 @@ fun InspectScreen(
                         }
                         OutlinedButton(
                             onClick = onToExtract,
-                            enabled = state.conversionError == null || info.isMatroska,
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                             shape = RoundedCornerShape(16.dp),
                             contentPadding = PaddingValues(horizontal = 8.dp),

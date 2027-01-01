@@ -14,7 +14,9 @@ import org.junit.runner.RunWith
 import org.mkvforge.mobile.data.FileBrowser
 import org.mkvforge.mobile.data.FileStager
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -63,5 +65,29 @@ class FileBrowserTest {
         } finally {
             file.delete()
         }
+    }
+
+    @Test
+    fun stagerUsesOriginalFilePathWithoutCopying() {
+        val dir = File(context.cacheDir, "orig-${System.nanoTime()}").apply { mkdirs() }
+        val file = File(dir, "movie.mkv").apply { writeBytes(ByteArray(1024)) }
+        try {
+            val staged = FileStager(context).stage(Uri.fromFile(file))
+            assertEquals(file.absolutePath, staged.path)
+            assertTrue(file.isFile)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stagerRejectsFileWithNoRealPath() {
+        val uri = Uri.parse("content://test.provider/video.mkv")
+        Shadows.shadowOf(context.contentResolver)
+            .registerInputStream(uri, ByteArrayInputStream(ByteArray(2048)))
+        val stager = FileStager(context)
+        val result = runCatching { stager.stage(uri, org.mkvforge.mobile.data.FileMeta("video.mkv", 2048)) }
+        assertTrue(result.isFailure)
+        assertFalse(File(context.filesDir, "staging").listFiles().orEmpty().any { it.name.contains("video.mkv") })
     }
 }

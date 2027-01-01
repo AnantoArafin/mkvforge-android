@@ -121,7 +121,7 @@ object MediaInfoProbe {
                 val label = row.groupValues[1].trim()
                 var value = row.groupValues[2].trim()
                 if (label.isEmpty() || value.isEmpty() || kind == null) continue
-                // The staging copy has an internal path. Show the file name the user picked.
+                // A copied file has an internal path. Show the file name the user picked.
                 if (label == "Complete name" && displayName.isNotBlank()) value = displayName
                 fields += MediaInfoField(label, value)
                 continue

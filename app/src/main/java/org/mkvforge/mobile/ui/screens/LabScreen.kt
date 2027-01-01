@@ -1014,7 +1014,7 @@ private fun LabSourcesCard(
                         )
                     }
                     Text(
-                        "MP4, MOV, AVI, TS and more are converted to Matroska first",
+                        "MP4, MOV, AVI and TS files open directly. mkvmerge makes a new MKV at export.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -1425,7 +1425,7 @@ private fun LabImportLanding(
                         Text("Import multiple files")
                     }
                     Text(
-                        "MP4, MOV, AVI and TS files are converted to Matroska first. Streams are copied, never re-encoded.",
+                        "MP4, MOV, AVI and TS files open directly, with no copy. The export is a new file at the folder you choose.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -2110,6 +2110,9 @@ private fun LabExtractTab(
             else -> {
                 val info = extract.info
                 item { ExtractFileCard(info, extract.sourceName ?: info.fileName) }
+                if (!info.isMatroska) {
+                    item { Banner("Extract works on Matroska files only. Mux this file to Matroska first.", isWarning = true) }
+                }
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionHeader(

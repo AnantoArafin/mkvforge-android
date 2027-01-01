@@ -6,7 +6,6 @@ package org.mkvforge.mobile.ui
 import android.app.Application
 import android.net.Uri
 import androidx.compose.runtime.Immutable
-import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +34,6 @@ import org.mkvforge.mobile.engine.MediaInfoProbe
 import org.mkvforge.mobile.engine.MediaInfoReport
 import org.mkvforge.mobile.engine.StressReport
 import org.mkvforge.mobile.engine.ToolEngine
-import org.mkvforge.mobile.job.CopyItem
 import org.mkvforge.mobile.job.JobKind
 import org.mkvforge.mobile.job.JobManager
 import org.mkvforge.mobile.job.JobStatus
@@ -83,8 +81,6 @@ data class InspectUiState(
     val tab: Int = 0,
     val localPath: String? = null,
     val sourceName: String? = null,
-    val convertedWithFfmpeg: Boolean = false,
-    val conversionError: String? = null,
 )
 
 @Immutable
@@ -122,7 +118,6 @@ data class LogRecorderUiState(
 @Immutable
 data class StorageUiState(
     val loading: Boolean = false,
-    val stagedBytes: Long = 0L,
     val cacheBytes: Long = 0L,
     val otherBytes: Long = 0L,
     val totalBytes: Long = 0L,
@@ -169,14 +164,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = AppPreferences(application)
     private val stager = FileStager(application)
 
-    /** A Matroska working copy of the file open in Inspect, made by FFmpeg when needed. */
-    private var inspectWorkingCopy: Prepared? = null
-
     private data class Prepared(
         val path: String,
         val info: Identification,
-        val converted: Boolean,
-        val convertError: String?,
     )
 
     private val _destination = MutableStateFlow<AppDestination>(AppDestination.Home)
@@ -218,10 +208,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     private val _recents = MutableStateFlow(prefs.getRecents())
     val recents: StateFlow<List<RecentFile>> = _recents.asStateFlow()
 
-    private val _destinationUri = MutableStateFlow(prefs.destinationTreeUri)
+    private val _destinationUri = MutableStateFlow(prefs.destinationPath)
     val destinationUri: StateFlow<String?> = _destinationUri.asStateFlow()
 
     private val _destinationLabel = MutableStateFlow(prefs.destinationLabel ?: "No folder selected")
+    // A saved label without a valid folder path is stale.
+    init {
+        if (_destinationUri.value == null) _destinationLabel.value = "No folder selected"
+    }
     val destinationLabel: StateFlow<String> = _destinationLabel.asStateFlow()
 
     private val _stress = MutableStateFlow(StressUiState())
@@ -279,20 +273,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private var lastClearedJobId: String? = null
 
-    /** Deletes the app-private working copies. They act as temporary files for one session. */
+    /** Clears old session state and old staging copies at app start. */
     private fun clearPrivateTempFiles() {
         prefs.clearLastFile()
         prefs.clearRecents()
         _recents.value = emptyList()
-        inspectWorkingCopy = null
         _inspect.value = InspectUiState()
         _mux.value = MuxUiState()
         _extract.value = ExtractUiState()
-        viewModelScope.launch(Dispatchers.IO) { stager.cleanup(emptySet()) }
+        viewModelScope.launch(Dispatchers.IO) {
+            stager.clearStaging()
+            // Remove job temp files that a killed process left in the cache.
+            File(getApplication<Application>().cacheDir, "jobs").listFiles()?.forEach {
+                runCatching { it.deleteRecursively() }
+            }
+        }
     }
 
     /**
-     * Deletes the working copies after a job is saved. Output settings stay, so a new import
+     * Clears the Lab sources after a job is saved. Output settings stay, so a new import
      * keeps the chosen format, split and file name. A running job is never touched.
      */
     private fun clearLabTempFiles(jobId: String) {
@@ -302,7 +301,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         prefs.clearLastFile()
         prefs.clearRecents()
         _recents.value = emptyList()
-        inspectWorkingCopy = null
         _inspect.value = InspectUiState()
         val draft = _mux.value.draft
         _mux.value = MuxUiState(
@@ -317,20 +315,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         )
         _extract.value = ExtractUiState()
         viewModelScope.launch(Dispatchers.IO) {
-            stager.cleanup(emptySet())
-            notify("Temporary working files deleted.")
+            stager.clearStaging()
+            notify("Temporary job files deleted.")
         }
     }
 
     override fun onCleared() {
         super.onCleared()
-        // Session ended. Remove the private working copies when no job still needs them.
+        // Session ended. Remove old staging copies when no job still needs them.
         // File deletion runs on its own thread because onCleared runs on the main thread.
         if (!JobManager.isRunning) {
             prefs.clearLastFile()
             prefs.clearRecents()
             val stager = stager
-            Thread({ stager.cleanup(emptySet()) }, "temp-cleanup").apply { isDaemon = true }.start()
+            Thread({ stager.clearStaging() }, "temp-cleanup").apply { isDaemon = true }.start()
         }
     }
 
@@ -398,7 +396,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 )
                 return@launch
             }
-            inspectWorkingCopy = Prepared(source.path, source.info ?: result.info, false, null)
             _inspect.value = InspectUiState(
                 loading = false,
                 info = result.info,
@@ -854,20 +851,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     // Destination folder, staging and recents
     // ---------------------------------------------------------------------------------------
 
-    fun onDestinationPicked(uri: Uri) {
-        runCatching {
-            getApplication<Application>().contentResolver.takePersistableUriPermission(
-                uri,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-        }
-        val label = runCatching { DocumentFile.fromTreeUri(getApplication(), uri)?.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Selected folder"
-        prefs.setDestination(uri.toString(), label)
-        _destinationUri.value = uri.toString()
-        _destinationLabel.value = label
-        notify("Output folder: $label")
-    }
-
     /** Sets the output folder from the built-in file picker. [path] is a real folder path. */
     fun onDestinationPathPicked(path: String) {
         val dir = File(path)
@@ -903,7 +886,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun openRecent(recent: RecentFile) {
         if (!File(recent.path).isFile) {
             _recents.value = prefs.removeRecent(recent.path)
-            notify("That staged file is no longer available. Pick it again.")
+            notify("That file is no longer available. Pick it again.")
             return
         }
         _destination.value = AppDestination.Inspect
@@ -929,7 +912,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         notify("Removed from recent files.")
     }
 
-    /** Clears the recent files list only. Staged files stay on the device. */
+    /** Clears the recent files list only. Files on the device stay where they are. */
     fun clearRecents() {
         _recents.value = prefs.clearRecents()
         notify("Recent files cleared.")
@@ -942,9 +925,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _inspect.value = InspectUiState()
         _extract.value = ExtractUiState()
         viewModelScope.launch(Dispatchers.IO) {
-            stager.cleanup(emptySet())
+            stager.clearStaging()
             refreshStorageInfo()
-            notify("Staged files and history cleared.")
+            notify("Temporary files and history cleared.")
         }
     }
 
@@ -956,25 +939,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }.getOrDefault(0L)
     }
 
-    /** Measures the app storage: staged working copies, cache and the rest of the app data. */
+    /** Measures the app storage: cache and the rest of the app data. */
     fun refreshStorageInfo() {
         _storage.update { it.copy(loading = true) }
         viewModelScope.launch(Dispatchers.IO) {
             val app = getApplication<Application>()
             val dataDir = app.applicationInfo.dataDir?.let(::File) ?: app.filesDir
-            val stagingDir = File(app.filesDir, "staging")
-            val staged = sizeOf(stagingDir)
             val cache = sizeOf(app.cacheDir)
             val total = sizeOf(dataDir)
-            val other = (total - staged - cache).coerceAtLeast(0L)
+            val other = (total - cache).coerceAtLeast(0L)
             _storage.value = StorageUiState(
                 loading = false,
-                stagedBytes = staged,
                 cacheBytes = cache,
                 otherBytes = other,
                 totalBytes = total,
             )
-            AppLog.log("Storage", "App storage: total=$total staged=$staged cache=$cache other=$other")
+            AppLog.log("Storage", "App storage: total=$total cache=$cache other=$other")
         }
     }
 
@@ -995,36 +975,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             refreshStorageInfo()
             notify("App cache cleared.")
         }
-    }
-
-    // ---------------------------------------------------------------------------------------
-    // File preparation (import, optional FFmpeg conversion to Matroska)
-    // ---------------------------------------------------------------------------------------
-
-    /**
-     * Builds a Matroska working copy of [path] with FFmpeg when the file is not Matroska.
-     * mkvmerge can read many containers, but Lab editing, track flags and extraction need Matroska.
-     */
-    private fun prepareMatroska(path: String, name: String, size: Long): Prepared {
-        val original = ToolEngine.inspect(path, name, size).info
-        if (original.isMatroska) return Prepared(path, original, false, null)
-        if (!ToolEngine.hasTool(CommandBuilder.FFMPEG)) {
-            return Prepared(path, original, false, "The bundled FFmpeg tool is not available, so this ${original.containerType} file cannot be converted to Matroska.")
-        }
-        val base = sanitizeFileName(name.substringBeforeLast('.', name)).ifBlank { "converted" }
-        val outPath = File(File(path).parentFile, "conv_${UUID.randomUUID().toString().take(6)}_$base.mkv").absolutePath
-        val error = ToolEngine.convertToMatroska(path, outPath)
-        if (error != null) {
-            runCatching { File(outPath).delete() }
-            return Prepared(path, original, false, "FFmpeg could not convert ${original.containerType} to Matroska. $error")
-        }
-        val convertedInfo = runCatching { ToolEngine.inspect(outPath, name, null).info }.getOrNull()
-        if (convertedInfo == null || convertedInfo.tracks.isEmpty()) {
-            runCatching { File(outPath).delete() }
-            return Prepared(path, original, false, "The converted Matroska file could not be read.")
-        }
-        AppLog.log("Import", "Converted $name (${original.containerType}) to Matroska with FFmpeg: $outPath")
-        return Prepared(outPath, convertedInfo.copy(fileName = name), true, null)
     }
 
     // ---------------------------------------------------------------------------------------
@@ -1064,15 +1014,10 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     ).let { state.copy(draft = it) }
                 }
                 try {
-                    val staged = stager.stage(uri, meta) { progress ->
-                        updateSource(id) { it.copy(copyProgress = progress) }
-                    }
-                    if (_mux.value.draft.sources.none { it.id == id }) {
-                        stager.deleteQuietly(staged.path)
-                        continue
-                    }
+                    val staged = stager.stage(uri, meta)
+                    if (_mux.value.draft.sources.none { it.id == id }) continue
                     updateSource(id) {
-                        it.copy(path = staged.path, name = staged.name, sizeBytes = staged.sizeBytes, preparing = true, copyProgress = 1f)
+                        it.copy(path = staged.path, name = staged.name, sizeBytes = staged.sizeBytes, preparing = true)
                     }
                     if (!engine.ready) {
                         updateSource(id) {
@@ -1081,31 +1026,30 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         continue
                     }
                     updateSource(id) { it.copy(preparing = true) }
-                    val prepared = try {
-                        prepareMatroska(staged.path, staged.name, staged.sizeBytes)
+                    val inspection = try {
+                        ToolEngine.inspect(staged.path, staged.name, staged.sizeBytes)
                     } catch (e: Exception) {
                         updateSource(id) {
                             it.copy(preparing = false, error = e.message ?: "Could not read this file.")
                         }
                         continue
                     }
-                    val info = prepared.info
+                    val info = inspection.info
                     if (info.tracks.isEmpty()) {
                         updateSource(id) {
                             it.copy(
                                 preparing = false,
                                 info = info,
-                                error = prepared.convertError ?: info.errors.firstOrNull() ?: "No media tracks were found in this file.",
+                                error = info.errors.firstOrNull() ?: "No media tracks were found in this file.",
                             )
                         }
                         continue
                     }
-                    val usePath = if (prepared.converted) prepared.path else staged.path
                     updateSource(id) {
                         it.copy(
                             preparing = false,
                             error = null,
-                            path = usePath,
+                            path = staged.path,
                             info = info,
                             tracks = buildTrackDrafts(info.tracks),
                         )
@@ -1170,32 +1114,23 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 ),
             )
         }
-        removed?.tracks?.forEach { track -> track.timestampsFile?.let { stager.deleteQuietly(it.path) } }
         removed?.path?.takeIf { it.isNotBlank() }?.let { releaseSourceFile(it) }
         syncExtract()
     }
 
     /**
-     * Drops a Lab working copy that is no longer used. Inspect, Extract and the recent list share
-     * the same file, so they let go of it too. The file is then deleted from staging.
+     * Lets go of a Lab source that is no longer used. Inspect, Extract and the recent list share
+     * the same file. The original file on the device is never deleted.
      */
     private fun releaseSourceFile(path: String) {
         if (_mux.value.draft.sources.any { it.path == path }) return
-        val inspectState = _inspect.value
-        if (inspectState.localPath == path || inspectWorkingCopy?.path == path) {
-            inspectWorkingCopy = null
+        if (_inspect.value.localPath == path) {
             _inspect.value = InspectUiState()
             if (prefs.lastFilePath == path) prefs.clearLastFile()
         }
         if (_recents.value.any { it.path == path }) {
             _recents.value = prefs.removeRecent(path)
         }
-        stager.deleteQuietly(path)
-    }
-
-    private fun deleteIfUnused(path: String) {
-        val used = prefs.getRecents().any { it.path == path }
-        if (!used) stager.deleteQuietly(path)
     }
 
     private fun stageAuxFile(uri: Uri): ExtraFileDraft {
@@ -1241,19 +1176,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun removeMuxChapter() {
-        _mux.value.draft.chapterFile?.path?.let { stager.deleteQuietly(it) }
         _mux.update { state -> state.copy(draft = state.draft.copy(chapterFile = null)) }
     }
 
     fun removeMuxTags() {
-        _mux.value.draft.tagsFile?.path?.let { stager.deleteQuietly(it) }
         _mux.update { state -> state.copy(draft = state.draft.copy(tagsFile = null)) }
     }
 
     fun removeMuxAttachment(id: String) {
-        val target = _mux.value.draft.attachments.firstOrNull { it.id == id }
         _mux.update { state -> state.copy(draft = state.draft.copy(attachments = state.draft.attachments.filterNot { it.id == id })) }
-        target?.path?.let { stager.deleteQuietly(it) }
     }
 
     fun setLabTab(index: Int) {
@@ -1327,10 +1258,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val staged = stageAuxFile(uri)
-                val old = _mux.value.draft.sources.firstOrNull { it.id == sourceId }
-                    ?.tracks?.firstOrNull { it.trackId == trackId }?.timestampsFile
                 updateTrack(sourceId, trackId) { it.copy(timestampsFile = staged) }
-                old?.path?.takeIf { it != staged.path }?.let { stager.deleteQuietly(it) }
             } catch (e: Exception) {
                 notify(e.message ?: "Could not read the timestamps file.")
             }
@@ -1338,10 +1266,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearTrackTimestampsFile(sourceId: String, trackId: Int) {
-        val old = _mux.value.draft.sources.firstOrNull { it.id == sourceId }
-            ?.tracks?.firstOrNull { it.trackId == trackId }?.timestampsFile
         updateTrack(sourceId, trackId) { it.copy(timestampsFile = null) }
-        old?.path?.let { stager.deleteQuietly(it) }
     }
 
     fun setAllTracks(sourceId: String, included: Boolean) {
@@ -1415,10 +1340,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun previewLabCommand(): String {
-        val state = _mux.value
-        val base = CommandBuilder.previewMuxCommand(state.draft, _destinationLabel.value)
-        return if (state.draft.needsFfmpeg) {
-            base + "\n" + CommandBuilder.previewFfmpegCommand(state.draft, _destinationLabel.value)
+        val draft = _mux.value.draft
+        if (draft.canConvertDirectly) {
+            val inputName = draft.readySources.singleOrNull()?.name ?: "input.mkv"
+            return CommandBuilder.previewFfmpegCommand(draft, _destinationLabel.value, inputName)
+        }
+        val base = CommandBuilder.previewMuxCommand(draft, _destinationLabel.value)
+        return if (draft.needsFfmpeg) {
+            base + "\n" + CommandBuilder.previewFfmpegCommand(draft, _destinationLabel.value)
         } else base
     }
 
@@ -1426,7 +1355,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val state = _mux.value
         val draft = state.draft
         val engine = _engine.value
-        val treeUri = _destinationUri.value
+        val folderPath = _destinationUri.value
         val error = when {
             !engine.ready -> "The native engine is not ready. Open Settings → Engine."
             draft.needsFfmpeg && !engine.ffmpegReady -> "FFmpeg is not available, so ${draft.finalExportFormat.label} output cannot be written. Choose a Matroska format."
@@ -1436,14 +1365,32 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             notify(error)
             return
         }
-        if (treeUri.isNullOrBlank()) {
+        if (folderPath.isNullOrBlank()) {
             notify("Choose an output folder first.")
             return
         }
 
         val finalName = draft.outputFileName
         val needsFfmpeg = draft.needsFfmpeg
-        val muxedName = if (needsFfmpeg) "muxed.mkv" else finalName
+        if (draft.canConvertDirectly) {
+            // No edits: FFmpeg reads the loaded file directly into the chosen folder.
+            val request = JobRequest(
+                kind = JobKind.Mux,
+                tool = CommandBuilder.FFMPEG,
+                args = CommandBuilder.buildFfmpegArgs(
+                    inputPath = draft.readySources.single().path,
+                    outputPath = "__OUTPUT__",
+                    format = draft.finalExportFormat,
+                    hasSubtitles = CommandBuilder.hasIncludedSubtitles(draft),
+                ),
+                displayCommand = previewLabCommand(),
+                outputFolder = folderPath,
+                outputFileName = finalName,
+                title = finalName,
+            )
+            startMuxJob(request)
+            return
+        }
 
         val chaptersXml: String?
         val chaptersToken: String?
@@ -1468,34 +1415,36 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
         val args = CommandBuilder.buildMuxCommand(
             draft = draft,
-            outputPath = "__OUTPUT__",
+            outputPath = if (needsFfmpeg) "__MUXED__" else "__OUTPUT__",
             chaptersXmlToken = chaptersToken,
             dropChapters = dropChapters,
         )
         val convertArgs = if (needsFfmpeg) {
             CommandBuilder.buildFfmpegArgs(
                 inputPath = "__MUXED__",
-                outputPath = "__JOB_DIR__/$finalName",
+                outputPath = "__OUTPUT__",
                 format = draft.finalExportFormat,
                 hasSubtitles = CommandBuilder.hasIncludedSubtitles(draft),
             )
         } else null
 
-        val request = JobRequest(
-            kind = JobKind.Mux,
-            tool = CommandBuilder.MKVMERGE,
-            args = args,
-            displayCommand = previewLabCommand(),
-            outputTreeUri = treeUri,
-            copyPlan = if (needsFfmpeg) {
-                listOf(CopyItem("__JOB_DIR__/$finalName", finalName, mimeForName(finalName)))
-            } else emptyList(),
-            chaptersXml = chaptersXml,
-            outputFileName = muxedName,
-            title = finalName,
-            convertTool = if (needsFfmpeg) CommandBuilder.FFMPEG else null,
-            convertArgs = convertArgs,
+        startMuxJob(
+            JobRequest(
+                kind = JobKind.Mux,
+                tool = CommandBuilder.MKVMERGE,
+                args = args,
+                displayCommand = previewLabCommand(),
+                outputFolder = folderPath,
+                outputFileName = finalName,
+                chaptersXml = chaptersXml,
+                title = finalName,
+                convertTool = if (needsFfmpeg) CommandBuilder.FFMPEG else null,
+                convertArgs = convertArgs,
+            ),
         )
+    }
+
+    private fun startMuxJob(request: JobRequest) {
         if (JobManager.start(request)) {
             setLabTab(4)
         } else {
@@ -1504,24 +1453,17 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearMuxWorkspace() {
-        val draft = _mux.value.draft
-        val paths = draft.sources.map { it.path }.filter { it.isNotBlank() }
-        draft.attachments.forEach { stager.deleteQuietly(it.path) }
-        draft.chapterFile?.let { stager.deleteQuietly(it.path) }
-        draft.tagsFile?.let { stager.deleteQuietly(it.path) }
-        draft.sources.forEach { source -> source.tracks.forEach { track -> track.timestampsFile?.let { stager.deleteQuietly(it.path) } } }
+        val paths = _mux.value.draft.sources.map { it.path }.filter { it.isNotBlank() }
         _mux.value = MuxUiState()
         _extract.value = ExtractUiState()
-        // Inspect shares the Lab working copies, so it is emptied together with the Lab.
+        // Inspect shares the Lab source list, so it is emptied together with the Lab.
         val inspectState = _inspect.value
-        if (inspectState.info != null || inspectState.localPath != null || inspectWorkingCopy != null || inspectState.loading) {
-            inspectWorkingCopy = null
+        if (inspectState.info != null || inspectState.localPath != null || inspectState.loading) {
             _inspect.value = InspectUiState()
             prefs.clearLastFile()
         }
         paths.forEach { path ->
             if (_recents.value.any { it.path == path }) _recents.value = prefs.removeRecent(path)
-            stager.deleteQuietly(path)
         }
         notify("Lab workspace cleared.")
     }
@@ -1540,7 +1482,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val engine = ensureEngine()
                 if (!engine.ready) throw IllegalStateException(engine.message ?: "The native engine is not ready.")
                 val staged = stager.stage(uri, meta)
-                AppLog.log("Import", "Staged ${staged.name} from Inspect")
+                AppLog.log("Import", "Opened ${staged.name} from Inspect")
                 loadSharedFile(staged.path, staged.name, staged.sizeBytes, action = "Inspected")
             } catch (e: Throwable) {
                 if (e !is CancellationException) {
@@ -1565,37 +1507,26 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Loads one file, fills Inspect and Extract, and adds a Matroska working copy to the Lab.
-     * A Lab source with the same name and size is used again instead of adding a second copy.
-     * Non-Matroska files are converted to Matroska with FFmpeg first.
+     * Loads one file from its own folder, fills Inspect and Extract, and adds it to the Lab.
+     * A Lab source with the same name and size is used again instead of adding it twice.
      */
     private fun loadSharedFile(path: String, name: String, size: Long, action: String) {
         prefs.lastFilePath = path
         prefs.lastFileName = name
         val result: Inspection = ToolEngine.inspect(path, name, size)
         val info = result.info
-        val preparedBase = runCatching { prepareMatroska(path, name, size) }.getOrElse { e ->
-            Prepared(path, info, false, e.message ?: "Could not prepare the file.")
-        }
-        val existing = _mux.value.draft.sources.firstOrNull { it.path == preparedBase.path }
+        val existing = _mux.value.draft.sources.firstOrNull { it.path == path }
             ?: _mux.value.draft.sources.firstOrNull { it.isReady && it.name == name && it.sizeBytes == size }
         val prepared: Prepared
         val source: SourceDraft?
         if (existing != null) {
-            if (preparedBase.path != existing.path) deleteIfUnused(preparedBase.path)
-            prepared = Prepared(
-                path = existing.path,
-                info = existing.info ?: preparedBase.info,
-                converted = preparedBase.converted,
-                convertError = preparedBase.convertError,
-            )
+            prepared = Prepared(existing.path, existing.info ?: info)
             source = existing
         } else {
-            prepared = preparedBase
+            prepared = Prepared(path, info)
             addPreparedSource(prepared, name, size)
             source = _mux.value.draft.sources.lastOrNull()
         }
-        inspectWorkingCopy = prepared
         val mediaInfo = MediaInfoProbe.read(path, name) ?: MediaInfoProbe.fromIdentification(info)
 
         _inspect.value = InspectUiState(
@@ -1606,26 +1537,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             treeError = result.treeError,
             localPath = path,
             sourceName = name,
-            convertedWithFfmpeg = prepared.converted,
-            conversionError = if (info.isMatroska) null else prepared.convertError,
         )
-        val extractSourceId = source?.id
-        if (prepared.info.tracks.isNotEmpty() || prepared.convertError == null) {
-            _extract.value = extractStateFor(source ?: SourceDraft(id = "", path = prepared.path, name = name, sizeBytes = size, info = prepared.info))
-        } else {
-            _extract.value = ExtractUiState(
-                error = prepared.convertError ?: "This ${info.containerType} file could not be opened for extraction.",
-                sourceId = extractSourceId,
-                sourcePath = path,
-                sourceName = name,
-            )
-        }
+        _extract.value = extractStateFor(source ?: SourceDraft(id = "", path = prepared.path, name = name, sizeBytes = size, info = prepared.info))
         if (info.tracks.isNotEmpty() || info.containerType != "Unknown container") {
             addRecentInternal(info, path, size, action)
         }
         AppLog.log(
             "Import",
-            "Loaded $name (${size} bytes) container=${info.containerType} tracks=${info.tracks.size} attachments=${info.attachments.size} converted=${prepared.converted} path=$path",
+            "Loaded $name (${size} bytes) container=${info.containerType} tracks=${info.tracks.size} attachments=${info.attachments.size} path=$path",
         )
     }
 
@@ -1633,15 +1552,15 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _inspect.update { it.copy(tab = index) }
     }
 
-    /** Copies the inspected file (or its Matroska working copy) into the Lab workspace. */
+    /** Adds the inspected file to the Lab workspace. */
     fun inspectToLab() {
         val state = _inspect.value
         val info = state.info
         val path = state.localPath
         if (info == null || path == null) return
-        val prepared = inspectWorkingCopy ?: Prepared(path, info, false, null)
-        val already = _mux.value.draft.sources.any { it.path == prepared.path }
-        if (!already) addPreparedSource(prepared, state.sourceName ?: info.fileName, info.sizeBytes ?: 0L)
+        if (_mux.value.draft.sources.none { it.path == path }) {
+            addPreparedSource(Prepared(path, info), state.sourceName ?: info.fileName, info.sizeBytes ?: 0L)
+        }
         _mux.update { it.copy(tab = 0) }
         _destination.value = AppDestination.Lab
     }
@@ -1744,11 +1663,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         val state = _extract.value
         val info = state.info
         val sourcePath = state.sourcePath
-        val treeUri = _destinationUri.value
+        val folderPath = _destinationUri.value
         when {
             !_engine.value.ready -> notify("The native engine is not ready.")
             info == null || sourcePath == null -> notify("Choose a file first.")
-            treeUri.isNullOrBlank() -> notify("Choose an output folder first.")
+            !info.isMatroska -> notify("Extract works on Matroska files only. Mux this file to Matroska first.")
+            folderPath.isNullOrBlank() -> notify("Choose an output folder first.")
             else -> {
                 val plan = currentExtractPlan()
                 if (plan.isEmpty()) {
@@ -1761,8 +1681,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     tool = CommandBuilder.MKVEXTRACT,
                     args = args,
                     displayCommand = previewExtractCommand(),
-                    outputTreeUri = treeUri,
-                    copyPlan = plan.map { CopyItem("__JOB_DIR__/${it.displayName}", it.displayName, it.mimeType) },
+                    outputFolder = folderPath,
                     title = state.sourceName ?: info.fileName,
                 )
                 if (!JobManager.start(request)) {
@@ -1770,21 +1689,5 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
-    }
-
-    private fun mimeForName(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
-        "mkv" -> "video/x-matroska"
-        "webm" -> "video/webm"
-        "mka" -> "audio/x-matroska"
-        "mks" -> "application/x-matroska"
-        "mk3d" -> "video/x-matroska-3d"
-        "mp4" -> "video/mp4"
-        "mov" -> "video/quicktime"
-        "ts" -> "video/mp2t"
-        "m4a" -> "audio/mp4"
-        "avi" -> "video/x-msvideo"
-        "flv" -> "video/x-flv"
-        "ogg" -> "audio/ogg"
-        else -> "application/octet-stream"
     }
 }
