@@ -24,7 +24,12 @@ val copyLicenseAssets = tasks.register<Copy>("copyLicenseAssets") {
 
 android {
     namespace = "org.mkvforge.mobile"
-    compileSdk = 36
+    // Compose BOM 2026.12.00 needs compileSdk 37.1 or newer.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "org.mkvforge.mobile"
