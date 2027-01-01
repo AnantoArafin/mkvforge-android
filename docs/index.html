@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MKV Forge — Matroska workbench for Android</title>
+<meta name="description" content="MKV Forge is an Android app to mux, remux, edit, inspect and extract Matroska (MKV) files without re-encoding. It runs MKVToolNix and FFmpeg on your phone. Free, open source, no tracking.">
+<meta name="theme-color" content="#f4f2e6">
+<meta property="og:title" content="MKV Forge — Matroska workbench for Android">
+<meta property="og:description" content="Mux, remux, edit, inspect and extract MKV files on Android. Streams are copied, never re-encoded.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://anantoarafin.github.io/mkvforge-android/">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%233f4f12'/%3E%3Cpath d='M14 46V18h7l11 15 11-15h7v28h-8V32L32 45 22 32v14z' fill='%23c6f16c'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --paper: #f4f2e6;
+    --paper-2: #eae6d3;
+    --ink: #15180f;
+    --muted: #5d6250;
+    --line: #cfccb7;
+    --olive: #3f4f12;
+    --olive-ink: #2e3a0d;
+    --lime: #c6f16c;
+    --peach: #fbd4bd;
+    --sky: #bfe3f5;
+    --r: 28px;
+    --display: "Inter", "SF Pro Display", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", "JetBrains Mono", Menlo, Consolas, monospace;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Times New Roman", serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #14170f;
+      --paper-2: #1d2116;
+      --ink: #edf0e0;
+      --muted: #a3a890;
+      --line: #343a27;
+      --olive: #c6f16c;
+      --olive-ink: #14170f;
+      --peach: #6b4a37;
+      --sky: #2f4c5b;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+  body {
+    margin: 0;
+    font-family: var(--display);
+    background:
+      radial-gradient(900px 520px at 88% -6%, color-mix(in srgb, var(--lime) 26%, transparent), transparent 70%),
+      radial-gradient(760px 560px at -8% 32%, color-mix(in srgb, var(--sky) 30%, transparent), transparent 70%),
+      radial-gradient(700px 520px at 70% 100%, color-mix(in srgb, var(--peach) 34%, transparent), transparent 70%),
+      var(--paper);
+    color: var(--ink);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+  img { max-width: 100%; display: block; }
+  .wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+
+  /* ---------- header ---------- */
+  header {
+    position: sticky; top: 0; z-index: 20;
+    backdrop-filter: blur(14px);
+    background: color-mix(in srgb, var(--paper) 78%, transparent);
+    border-bottom: 1px solid transparent;
+  }
+  .bar { display: flex; align-items: center; justify-content: space-between; height: 70px; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; font-weight: 800; letter-spacing: -0.02em; font-size: 1.05rem; }
+  .mark {
+    width: 34px; height: 34px; border-radius: 10px; background: var(--olive);
+    display: grid; place-items: center; flex: none;
+  }
+  .mark svg { width: 22px; height: 22px; }
+  nav { display: flex; align-items: center; gap: 26px; }
+  nav a { text-decoration: none; font-size: 0.92rem; color: var(--muted); font-weight: 550; }
+  nav a:hover { color: var(--ink); }
+  .nav-cta {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: var(--ink); color: var(--paper) !important;
+    padding: 9px 16px; border-radius: 999px; font-weight: 650;
+  }
+  .nav-cta:hover { background: var(--olive); color: var(--olive-ink) !important; }
+  @media (max-width: 760px) { nav a:not(.nav-cta) { display: none; } }
+
+  /* ---------- hero ---------- */
+  .hero { padding: clamp(48px, 8vw, 104px) 0 clamp(40px, 6vw, 76px); display: grid; grid-template-columns: 1.12fr 0.88fr; gap: clamp(32px, 5vw, 64px); align-items: center; }
+  @media (max-width: 900px) { .hero { grid-template-columns: 1fr; } }
+  .kicker { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--olive); display: flex; align-items: center; gap: 10px; }
+  .kicker::before { content: ""; width: 26px; height: 1px; background: currentColor; }
+  h1 {
+    font-size: clamp(2.7rem, 6.4vw, 4.9rem);
+    line-height: 0.99; letter-spacing: -0.045em;
+    margin: 20px 0 0; font-weight: 820;
+  }
+  h1 em { font-family: var(--serif); font-weight: 400; font-style: italic; letter-spacing: -0.02em; color: var(--olive); }
+  .lede { font-size: clamp(1.02rem, 1.5vw, 1.16rem); color: var(--muted); max-width: 34em; margin: 24px 0 0; }
+  .lede strong { color: var(--ink); font-weight: 620; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 15px 24px; border-radius: 999px; text-decoration: none;
+    font-weight: 680; font-size: 0.98rem; border: 1px solid var(--line);
+    transition: transform .15s ease, background .15s ease, border-color .15s ease;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn-solid { background: var(--ink); color: var(--paper); border-color: transparent; }
+  .btn-solid:hover { background: var(--olive); color: var(--olive-ink); }
+  .btn-outline { background: color-mix(in srgb, var(--paper) 60%, transparent); }
+  .btn-outline:hover { border-color: var(--ink); }
+  .btn svg { width: 17px; height: 17px; }
+  .meta-row { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 26px; font-family: var(--mono); font-size: 0.74rem; color: var(--muted); letter-spacing: 0.02em; }
+  .meta-row span { display: inline-flex; align-items: center; gap: 8px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--olive); }
+
+  /* ---------- hero diagram ---------- */
+  .stage { position: relative; padding: 20px 8px; perspective: 1100px; }
+  .rack {
+    position: relative; margin: 0 auto; max-width: 380px;
+    background: color-mix(in srgb, var(--paper) 82%, transparent);
+    border: 1px solid var(--line); border-radius: var(--r);
+    padding: 18px; box-shadow: 0 30px 60px -34px color-mix(in srgb, var(--ink) 45%, transparent);
+    transform: rotate(-1.5deg);
+    transition: transform .4s ease;
+    animation: rise .8s cubic-bezier(.2,.7,.2,1) both;
+  }
+  .stage:hover .rack { transform: rotate(0deg) translateY(-3px); }
+  .rack-head { display: flex; align-items: center; justify-content: space-between; padding: 4px 6px 14px; font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .rack-head b { color: var(--ink); font-weight: 600; }
+  .seg { border: 1px solid var(--line); border-radius: 20px; padding: 12px; background: color-mix(in srgb, var(--paper-2) 70%, transparent); }
+  .seg-label { font-family: var(--mono); font-size: 0.64rem; letter-spacing: 0.14em; color: var(--muted); padding: 0 6px 10px; }
+  .track {
+    display: flex; align-items: center; gap: 12px;
+    padding: 11px 12px; border-radius: 14px; background: var(--paper);
+    border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+    animation: slide .7s cubic-bezier(.2,.7,.2,1) both;
+  }
+  .track + .track { margin-top: 8px; }
+  .track:nth-child(2) { animation-delay: .15s; }
+  .track:nth-child(3) { animation-delay: .3s; }
+  .track:nth-child(4) { animation-delay: .45s; }
+  .chip { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none; font-family: var(--mono); font-size: 0.62rem; font-weight: 700; color: var(--ink); }
+  .c-lime { background: var(--lime); }
+  .c-peach { background: var(--peach); }
+  .c-sky { background: var(--sky); }
+  .c-plain { background: var(--paper-2); border: 1px solid var(--line); }
+  .track-name { font-weight: 650; font-size: 0.9rem; letter-spacing: -0.01em; }
+  .track-sub { font-family: var(--mono); font-size: 0.65rem; color: var(--muted); }
+  .track-tag { margin-left: auto; font-family: var(--mono); font-size: 0.62rem; letter-spacing: 0.08em; color: var(--olive); border: 1px solid color-mix(in srgb, var(--olive) 35%, transparent); padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+  .float {
+    position: absolute; font-family: var(--mono); font-size: 0.68rem; font-weight: 600;
+    padding: 8px 13px; border-radius: 999px; letter-spacing: 0.02em;
+    box-shadow: 0 14px 26px -18px color-mix(in srgb, var(--ink) 70%, transparent);
+    animation: bob 5s ease-in-out infinite;
+  }
+  .float-a { top: 6%; right: -2%; background: var(--lime); color: #1a2008; transform: rotate(3deg); }
+  .float-b { bottom: 4%; left: 0; background: var(--peach); color: #2b1a10; transform: rotate(-3deg); animation-delay: 1.2s; }
+  @media (prefers-color-scheme: dark) {
+    .float-a { color: #1a2008; } .float-b { background: var(--peach); color: #f7e6da; }
+  }
+  @keyframes rise { from { opacity: 0; transform: rotate(-1.5deg) translateY(18px); } to { opacity: 1; } }
+  @keyframes slide { from { opacity: 0; transform: translateX(14px); } }
+  @keyframes bob { 0%, 100% { translate: 0 0; } 50% { translate: 0 -7px; } }
+  @media (prefers-reduced-motion: reduce) {
+    .rack, .track, .float { animation: none !important; }
+  }
+
+  /* ---------- section shell ---------- */
+  section { padding: clamp(44px, 7vw, 92px) 0; }
+  .sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 36px; flex-wrap: wrap; }
+  .sec-kicker { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--olive); margin: 0 0 12px; }
+  h2 { font-size: clamp(1.9rem, 3.6vw, 2.9rem); line-height: 1.04; letter-spacing: -0.035em; margin: 0; font-weight: 800; }
+  h2 em { font-family: var(--serif); font-weight: 400; font-style: italic; color: var(--olive); }
+  .sec-note { color: var(--muted); max-width: 26em; margin: 0; font-size: 0.96rem; }
+
+  /* ---------- bento ---------- */
+  .bento { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+  .card {
+    background: color-mix(in srgb, var(--paper) 72%, transparent);
+    border: 1px solid var(--line); border-radius: var(--r);
+    padding: 26px; display: flex; flex-direction: column; gap: 12px;
+    transition: transform .2s ease, border-color .2s ease;
+  }
+  .card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--olive) 55%, var(--line)); }
+  .card .num { font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.12em; color: var(--muted); }
+  .card h3 { margin: 0; font-size: 1.22rem; letter-spacing: -0.02em; font-weight: 750; }
+  .card p { margin: 0; color: var(--muted); font-size: 0.93rem; }
+  .card .glyph { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 6px; }
+  .card .glyph svg { width: 20px; height: 20px; }
+  .g-lime { background: var(--lime); color: #1a2008; }
+  .g-peach { background: var(--peach); color: #2b1a10; }
+  .g-sky { background: var(--sky); color: #122430; }
+  .s3 { grid-column: span 3; } .s2 { grid-column: span 2; }
+  @media (max-width: 860px) { .bento { grid-template-columns: repeat(2, 1fr); } .s3, .s2 { grid-column: span 2; } }
+  .card.wide { flex-direction: row; align-items: flex-end; flex-wrap: wrap; }
+  .card.wide .copy { flex: 1 1 240px; display: flex; flex-direction: column; gap: 10px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 4px; }
+  .tag { font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.06em; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; color: var(--muted); }
+
+  /* ---------- screenshots ---------- */
+  .shots-panel {
+    background: var(--peach); border-radius: 36px; padding: clamp(28px, 4vw, 48px);
+    display: grid; grid-template-columns: 0.9fr 1.6fr; gap: clamp(24px, 4vw, 48px); align-items: center;
+  }
+  @media (max-width: 860px) { .shots-panel { grid-template-columns: 1fr; } }
+  .shots-panel .sec-kicker { color: #5a331c; }
+  .shots-panel h2 em { color: #5a331c; }
+  .shots-panel .sec-note { color: #5a331c; }
+  .shots { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; align-items: end; }
+  @media (max-width: 560px) { .shots { grid-template-columns: repeat(2, 1fr); } .shots figure:nth-child(3) { display: none; } }
+  figure { margin: 0; }
+  .shot {
+    border-radius: 26px; overflow: hidden; border: 1px solid color-mix(in srgb, #2b1a10 14%, transparent);
+    background: var(--paper); box-shadow: 0 24px 40px -28px rgba(43, 26, 16, .55);
+    transition: transform .25s ease;
+  }
+  figure:hover .shot { transform: translateY(-6px) rotate(-0.6deg); }
+  .shots figure:nth-child(2) .shot { transform: translateY(-22px); }
+  .shots figure:nth-child(2):hover .shot { transform: translateY(-28px) rotate(0.6deg); }
+  figcaption { font-family: var(--mono); font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: #5a331c; margin-top: 14px; }
+  .shots figure:nth-child(2) figcaption { margin-top: 36px; }
+  @media (prefers-reduced-motion: reduce) { .shot, figure:hover .shot, .shots figure:nth-child(2) .shot { transform: none !important; transition: none; } }
+
+  /* ---------- principles ---------- */
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 5vw, 72px); align-items: start; }
+  @media (max-width: 860px) { .split { grid-template-columns: 1fr; } }
+  .rules { list-style: none; margin: 0; padding: 0; }
+  .rules li { display: flex; gap: 14px; padding: 17px 0; border-top: 1px solid var(--line); }
+  .rules li:last-child { border-bottom: 1px solid var(--line); }
+  .rules .tick { flex: none; width: 22px; height: 22px; border-radius: 7px; background: var(--lime); display: grid; place-items: center; margin-top: 2px; }
+  .rules .tick svg { width: 12px; height: 12px; color: #1a2008; }
+  .rules b { display: block; font-weight: 680; letter-spacing: -0.01em; }
+  .rules span { color: var(--muted); font-size: 0.92rem; }
+  .spec {
+    margin-top: 28px; background: color-mix(in srgb, var(--paper-2) 65%, transparent);
+    border: 1px solid var(--line); border-radius: 22px; padding: 6px 20px;
+    font-family: var(--mono); font-size: 0.74rem;
+  }
+  .spec div { display: flex; justify-content: space-between; gap: 16px; padding: 11px 0; }
+  .spec div + div { border-top: 1px dashed var(--line); }
+  .spec dt { color: var(--muted); margin: 0; }
+  .spec dd { margin: 0; font-weight: 600; text-align: right; }
+
+  /* ---------- install ---------- */
+  .steps { counter-reset: step; display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 8px; }
+  @media (max-width: 760px) { .steps { grid-template-columns: 1fr; } }
+  .step { background: color-mix(in srgb, var(--paper) 70%, transparent); border: 1px solid var(--line); border-radius: var(--r); padding: 24px; counter-increment: step; }
+  .step::before { content: "0" counter(step); font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.1em; color: var(--olive); display: block; margin-bottom: 12px; }
+  .step h3 { margin: 0 0 6px; font-size: 1.08rem; letter-spacing: -0.015em; }
+  .step p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+  .step a { color: var(--olive); font-weight: 600; }
+  details { margin-top: 24px; border: 1px solid var(--line); border-radius: 20px; padding: 0 22px; background: color-mix(in srgb, var(--paper) 65%, transparent); }
+  summary { cursor: pointer; padding: 17px 0; font-weight: 650; font-size: 0.95rem; list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "+"; font-family: var(--mono); font-size: 1.1rem; color: var(--olive); }
+  details[open] summary::after { content: "–"; }
+  details .body { padding: 0 0 20px; color: var(--muted); font-size: 0.92rem; }
+  pre {
+    background: var(--ink); color: var(--paper); border-radius: 14px; padding: 16px 18px;
+    font-family: var(--mono); font-size: 0.74rem; line-height: 1.7; overflow-x: auto; margin: 12px 0;
+  }
+  code { font-family: var(--mono); font-size: 0.88em; }
+  .fp { word-break: break-all; }
+
+  /* ---------- footer ---------- */
+  footer { border-top: 1px solid var(--line); padding: 44px 0 56px; }
+  .foot { display: flex; justify-content: space-between; gap: 32px; flex-wrap: wrap; }
+  .foot-brand p { color: var(--muted); font-size: 0.9rem; max-width: 30em; margin: 14px 0 0; }
+  .foot-links { display: flex; gap: 48px; flex-wrap: wrap; }
+  .foot-links h4 { font-family: var(--mono); font-size: 0.66rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; font-weight: 600; }
+  .foot-links a { display: block; text-decoration: none; font-size: 0.92rem; margin-bottom: 8px; }
+  .foot-links a:hover { color: var(--olive); }
+  .fine { margin-top: 40px; padding-top: 20px; border-top: 1px dashed var(--line); font-size: 0.8rem; color: var(--muted); display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  ::selection { background: var(--lime); color: #1a2008; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="#top">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 64 64" fill="none"><path d="M14 46V18h7l11 15 11-15h7v28h-8V32L32 45 22 32v14z" fill="#c6f16c"/></svg>
+      </span>
+      MKV Forge
+    </a>
+    <nav aria-label="Main">
+      <a href="#moves">Features</a>
+      <a href="#shots">Screenshots</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#install">Install</a>
+      <a class="nav-cta" href="https://github.com/AnantoArafin/mkvforge-android/releases/latest">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13m0 0 5-5m-5 5-5-5M5 21h14"/></svg>
+        Get APK
+      </a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- HERO -->
+  <div class="wrap hero">
+    <div>
+      <p class="kicker">Android · arm64-v8a · GPL-2.0</p>
+      <h1>Keep every stream. <em>Bit for bit.</em></h1>
+      <p class="lede">MKV Forge is a Matroska workbench for Android. Mux, edit, inspect, extract and convert MKV files on your phone. <strong>Every stream is copied, never re-encoded.</strong></p>
+      <div class="actions">
+        <a class="btn btn-solid" href="https://github.com/AnantoArafin/mkvforge-android/releases/latest">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13m0 0 5-5m-5 5-5-5M5 21h14"/></svg>
+          Download latest APK
+        </a>
+        <a class="btn btn-outline" href="https://github.com/AnantoArafin/mkvforge-android">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.09 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+          Source and docs
+        </a>
+      </div>
+      <div class="meta-row">
+        <span><i class="dot"></i>Android 9 or newer</span>
+        <span><i class="dot"></i>No ads, no tracking</span>
+        <span><i class="dot"></i>Works offline</span>
+      </div>
+    </div>
+
+    <div class="stage" aria-hidden="true">
+      <div class="rack">
+        <div class="rack-head"><b>remux.mkv</b><span>Matroska</span></div>
+        <div class="seg">
+          <div class="seg-label">EBML · SEGMENT</div>
+          <div class="track">
+            <span class="chip c-lime">V</span>
+            <span><span class="track-name">Video</span><br><span class="track-sub">H.264 · 1080p</span></span>
+            <span class="track-tag">copy</span>
+          </div>
+          <div class="track">
+            <span class="chip c-peach">A</span>
+            <span><span class="track-name">Audio</span><br><span class="track-sub">AAC · stereo</span></span>
+            <span class="track-tag">copy</span>
+          </div>
+          <div class="track">
+            <span class="chip c-sky">T</span>
+            <span><span class="track-name">Subtitles</span><br><span class="track-sub">SRT · English</span></span>
+            <span class="track-tag">copy</span>
+          </div>
+          <div class="track">
+            <span class="chip c-plain">C</span>
+            <span><span class="track-name">Chapters</span><br><span class="track-sub">XML · 12 marks</span></span>
+            <span class="track-tag">copy</span>
+          </div>
+        </div>
+      </div>
+      <span class="float float-a">0 bytes re-encoded</span>
+      <span class="float float-b">MKVToolNix 104.0</span>
+    </div>
+  </div>
+
+  <!-- FEATURES -->
+  <section id="moves">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <p class="sec-kicker">What it does</p>
+          <h2>One file in. <em>The same streams out.</em></h2>
+        </div>
+        <p class="sec-note">The heavy tools run on the phone. Nothing is uploaded. One job runs at a time, even with the screen off.</p>
+      </div>
+
+      <div class="bento">
+        <article class="card s3 wide">
+          <div class="copy">
+            <span class="num">01 — MUX</span>
+            <h3>Get the right tracks in one file.</h3>
+            <p>Join files end to end. Keep or drop tracks. Set default and forced flags. Drag tracks into order. Add chapters, tags and attachments.</p>
+            <div class="tags"><span class="tag">Append: Auto · File · Track</span><span class="tag">Delay &amp; stretch</span><span class="tag">Timestamps file</span></div>
+          </div>
+          <div class="glyph g-lime" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M4 12h16M4 17h7M18 7l2 0M19 5v4"/></svg>
+          </div>
+        </article>
+
+        <article class="card s3">
+          <div class="glyph g-peach" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16M4 12h10M4 19h16"/><path d="m17 9 3 3-3 3"/></svg>
+          </div>
+          <span class="num">02 — EDIT</span>
+          <h3>Fix the small details.</h3>
+          <p>Change track names and languages. Set default duration, bitstream timing, delay or stretch per track. Edit metadata by section.</p>
+        </article>
+
+        <article class="card s2">
+          <div class="glyph g-sky" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+          </div>
+          <span class="num">03 — INSPECT</span>
+          <h3>Read the whole file.</h3>
+          <p>Full MediaInfo sections: General, Video, Audio, Text, Menu. Track details and the element tree, in one view.</p>
+        </article>
+
+        <article class="card s2">
+          <div class="glyph g-lime" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg>
+          </div>
+          <span class="num">04 — CONVERT</span>
+          <h3>Change the container.</h3>
+          <p>Export to MP4, MOV, MPEG-TS, M4A, AVI, FLV or Ogg with stream copy only. Text subtitles become mov_text for MP4 and MOV.</p>
+        </article>
+
+        <article class="card s2">
+          <div class="glyph g-peach" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10m0 0 4-4m-4 4-4-4M5 20h14"/></svg>
+          </div>
+          <span class="num">05 — EXTRACT</span>
+          <h3>Pull streams back out.</h3>
+          <p>Take video, audio, subtitles, chapters, tags or attachments out of a Matroska file.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREENSHOTS -->
+  <section id="shots">
+    <div class="wrap">
+      <div class="shots-panel">
+        <div>
+          <p class="sec-kicker">On the phone</p>
+          <h2>Made to sit <em>in your pocket.</em></h2>
+          <p class="sec-note">Home, Lab, Inspect and Settings. A clean Material 3 layout that turns into a side rail on wide screens.</p>
+        </div>
+        <div class="shots">
+          <figure>
+            <div class="shot"><img src="images/home.png" alt="Home screen of MKV Forge with engine status" loading="lazy"></div>
+            <figcaption>Home</figcaption>
+          </figure>
+          <figure>
+            <div class="shot"><img src="images/lab.png" alt="Lab workspace with import options" loading="lazy"></div>
+            <figcaption>Lab</figcaption>
+          </figure>
+          <figure>
+            <div class="shot"><img src="images/inspect.png" alt="Inspect view with MediaInfo sections" loading="lazy"></div>
+            <figcaption>Inspect</figcaption>
+          </figure>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRIVACY / PRINCIPLES -->
+  <section id="privacy">
+    <div class="wrap split">
+      <div>
+        <p class="sec-kicker">Quiet by design</p>
+        <h2>Nothing leaves <em>your phone.</em></h2>
+        <p class="sec-note" style="margin-top:16px">Files open from their own folder. Mux, inspect, edit, extract and convert all run on the device and need no network. The app makes network calls only to check for updates.</p>
+        <dl class="spec">
+          <div><dt>Tools inside</dt><dd>MKVToolNix 104.0</dd></div>
+          <div><dt>Inspect</dt><dd>MediaInfo 25.09</dd></div>
+          <div><dt>Convert</dt><dd>FFmpeg 9.1</dd></div>
+          <div><dt>Output</dt><dd>Unique names, never overwrite</dd></div>
+          <div><dt>License</dt><dd>GPL-2.0-or-later</dd></div>
+        </dl>
+      </div>
+      <ul class="rules">
+        <li><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg></span><span><b>No re-encoding, ever</b><span>Streams are copied as they are. Only text subtitles may change format to fit MP4 or MOV.</span></span></li>
+        <li><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg></span><span><b>No copies on import</b><span>The app works on the file in its own folder. It does not make a working copy.</span></span></li>
+        <li><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg></span><span><b>Existing files stay safe</b><span>New files get a unique name, like movie (1).mkv. Partial files are deleted on cancel or fail.</span></span></li>
+        <li><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg></span><span><b>No analytics, ads or tracking</b><span>Nothing is uploaded. The network is used only for update checks and links you tap. See the short privacy policy in the repo.</span></span></li>
+        <li><span class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg></span><span><b>Clear your own cache</b><span>Settings shows how much space the app uses and clears old temporary files.</span></span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- INSTALL -->
+  <section id="install">
+    <div class="wrap">
+      <div class="sec-head">
+        <div>
+          <p class="sec-kicker">Install</p>
+          <h2>Three steps.</h2>
+        </div>
+        <p class="sec-note">Needs an arm64-v8a device on Android 9 (API 28) or newer. Versions before 1.0.11 used the debug key, so uninstall them first.</p>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <h3>Download the APK</h3>
+          <p>Get <code>MKVForge-arm64-v8a-vX.Y.Z.apk</code> from the <a href="https://github.com/AnantoArafin/mkvforge-android/releases/latest">latest release</a>.</p>
+        </div>
+        <div class="step">
+          <h3>Verify it</h3>
+          <p>Check <code>SHA256SUMS</code> and the signing certificate. Each release also ships a full source bundle.</p>
+        </div>
+        <div class="step">
+          <h3>Install and run</h3>
+          <p>Allow file access, pick a file, and the tools are ready. No engine download needed.</p>
+        </div>
+      </div>
+      <details>
+        <summary>How to verify a release</summary>
+        <div class="body">
+          <p>Every release is built by GitHub Actions from a <code>v*</code> tag and signed in a separate job that runs no repo code. The signing certificate SHA-256 must be:</p>
+          <pre class="fp">DB:F4:3B:8C:38:10:B7:51:4E:42:AC:B5:4F:23:38:15
+15:07:AA:CD:5B:E7:A3:16:C8:68:DB:A2:A2:0F:94:C6</pre>
+          <pre>sha256sum -c SHA256SUMS
+apksigner verify --print-certs MKVForge-arm64-v8a-vX.Y.Z.apk</pre>
+          <p>A different fingerprint means the APK did not come from this pipeline. Do not install it.</p>
+        </div>
+      </details>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot">
+      <div class="foot-brand">
+        <a class="brand" href="#top">
+          <span class="mark" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none"><path d="M14 46V18h7l11 15 11-15h7v28h-8V32L32 45 22 32v14z" fill="#c6f16c"/></svg></span>
+          MKV Forge
+        </a>
+        <p>A free, open-source Matroska workbench for Android. Runs MKVToolNix and FFmpeg on your phone.</p>
+      </div>
+      <div class="foot-links">
+        <div>
+          <h4>Project</h4>
+          <a href="https://github.com/AnantoArafin/mkvforge-android">GitHub repository</a>
+          <a href="https://github.com/AnantoArafin/mkvforge-android/releases">Releases</a>
+          <a href="https://github.com/AnantoArafin/mkvforge-android/blob/main/CHANGELOG.md">Changelog</a>
+        </div>
+        <div>
+          <h4>Docs</h4>
+          <a href="https://github.com/AnantoArafin/mkvforge-android/blob/main/docs/FAQ.md">FAQ</a>
+          <a href="https://github.com/AnantoArafin/mkvforge-android/blob/main/PRIVACY.md">Privacy</a>
+          <a href="https://github.com/AnantoArafin/mkvforge-android/blob/main/NOTICE.md">Licenses and credits</a>
+        </div>
+      </div>
+    </div>
+    <div class="fine">
+      <span>GPL-2.0-or-later. Built with AI tools from ideas and bug reports by the project owner.</span>
+      <span>Unofficial. Not affiliated with or endorsed by the MKVToolNix project.</span>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
