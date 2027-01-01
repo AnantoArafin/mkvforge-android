@@ -10,7 +10,15 @@
 <meta property="og:description" content="Mux, remux, edit, inspect and extract MKV files on Android. Streams are copied, never re-encoded.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://anantoarafin.github.io/mkvforge-android/">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%233f4f12'/%3E%3Cpath d='M14 46V18h7l11 15 11-15h7v28h-8V32L32 45 22 32v14z' fill='%23c6f16c'/%3E%3C/svg%3E">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta property="og:image" content="https://anantoarafin.github.io/mkvforge-android/icon-512.png">
+<meta property="og:image:width" content="512">
+<meta property="og:image:height" content="512">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:image" content="https://anantoarafin.github.io/mkvforge-android/icon-512.png">
 <style>
   :root {
     --paper: #f4f2e6;
@@ -70,10 +78,8 @@
   .bar { display: flex; align-items: center; justify-content: space-between; height: 70px; gap: 16px; }
   .brand { display: flex; align-items: center; gap: 11px; text-decoration: none; font-weight: 800; letter-spacing: -0.02em; font-size: 1.05rem; }
   .mark {
-    width: 34px; height: 34px; border-radius: 10px; background: var(--olive);
-    display: grid; place-items: center; flex: none;
+    width: 34px; height: 34px; border-radius: 10px; flex: none;
   }
-  .mark svg { width: 22px; height: 22px; }
   nav { display: flex; align-items: center; gap: 26px; }
   nav a { text-decoration: none; font-size: 0.92rem; color: var(--muted); font-weight: 550; }
   nav a:hover { color: var(--ink); }
@@ -281,9 +287,7 @@
 <header>
   <div class="wrap bar">
     <a class="brand" href="#top">
-      <span class="mark" aria-hidden="true">
-        <svg viewBox="0 0 64 64" fill="none"><path d="M14 46V18h7l11 15 11-15h7v28h-8V32L32 45 22 32v14z" fill="#c6f16c"/></svg>
-      </span>
+      <img class="mark" src="icon.png" alt="" width="34" height="34">
       MKV Forge
     </a>
     <nav aria-label="Main">
@@ -516,7 +520,7 @@ apksigner verify --print-certs MKVForge-arm64-v8a-vX.Y.Z.apk</pre>
     <div class="foot">
       <div class="foot-brand">
         <a class="brand" href="#top">
-          <span class="mark" aria-hidden="true"><svg viewBox="0 0 64 64" fill="none"><path d="M14 46V18h7l11 15 11-15h7v28h-8V32L32 45 22 32v14z" fill="#c6f16c"/></svg></span>
+          <img class="mark" src="icon.png" alt="" width="34" height="34">
           MKV Forge
         </a>
         <p>A free, open-source Matroska workbench for Android. Runs MKVToolNix and FFmpeg on your phone.</p>
